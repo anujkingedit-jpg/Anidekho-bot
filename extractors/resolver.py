@@ -43,6 +43,7 @@ PLAYER_HOSTS: tuple[str, ...] = (
     "bembed", "vimeo", "megacloud", "rabbitstream", "vidstream", "dokicloud",
     "zephyrflick", "animedekho", "xerver.xyz", "vidsrc", "turboviplay",
     "turbosplayer", "emturbovid", "mixdrop", "luluvdo", "lulustream", "lulu.st",
+    "razorshell",
 )
 
 
@@ -97,6 +98,8 @@ async def resolve_player_url(player_url: str, *, _depth: int = 0) -> dict | None
             result = await _resolve_animedekho(resolved_url, _depth=_depth)
         elif "vidmoly" in domain:
             result = await _resolve_vidmoly(resolved_url)
+        elif "razorshell" in domain:
+            result = await _resolve_juicycodes(resolved_url)
         elif "mixdrop" in domain:
             result = await _resolve_mixdrop(resolved_url)
         elif any(x in domain for x in ("doodstream", "dood.", "ds2play", "ds2video", "d0000d", "d000d", "do0od", "dooood")):
@@ -538,6 +541,76 @@ async def _resolve_vidmoly(url: str) -> dict | None:
     return None
 
 
+def _decode_juicycodes(html_text: str) -> str | None:
+    r"""Decode ``_juicycodes(...)`` obfuscated JWPlayer config (e.g. argon.razorshell.space).
+
+    Format: last 3 chars are salt digits shifted by +100; remaining payload is
+    base64 → symbolMap (``\`%-+*$!_^=`` → digits ``0..9``) → 4-digit chunks ``(n % 1000) - salt`` → char.
+    """
+    if not html_text or "_juicycodes(" not in html_text:
+        return None
+    m = re.search(r"_juicycodes\((.*?)\);", html_text, re.S)
+    if not m:
+        return None
+    raw = "".join(re.findall(r'["\']([^"\']*)["\']', m.group(1)))
+    if len(raw) <= 3:
+        return None
+    try:
+        salt_str = "".join(str(ord(c) - 100) for c in raw[-3:])
+        salt = int(salt_str)
+        payload = raw[:-3]
+        padded = payload + "=" * (-len(payload) % 4)
+        decoded = base64.b64decode(padded).decode("utf-8", errors="ignore")
+        smap = ("`", "%", "-", "+", "*", "$", "!", "_", "^", "=")
+        digits = "".join(str(smap.index(c)) for c in decoded if c in smap)
+        chars: list[str] = []
+        for i in range(0, len(digits) - 3, 4):
+            code = (int(digits[i:i + 4]) % 1000) - salt
+            if 0 <= code <= 0x10FFFF:
+                chars.append(chr(code))
+        return "".join(chars) or None
+    except Exception as e:
+        log.debug("JuicyCodes decode failed: %s", e)
+        return None
+
+
+async def _resolve_juicycodes(url: str) -> dict | None:
+    """Resolve JuicyCodes-protected JWPlayer embed (e.g. argon.razorshell.space)."""
+    p = urlparse(url)
+    origin = f"{p.scheme}://{p.netloc}/" if p.scheme and p.netloc else url
+    html = await http_client.get(
+        url,
+        headers={"Referer": "https://toono.app/", "User-Agent": _UA},
+        ttl=60,
+    )
+    if not html:
+        return None
+    decoded_js = _decode_juicycodes(html)
+    if decoded_js:
+        m_cfg = re.search(r"var\s+config\s*=\s*(\{.*\})\s*;?", decoded_js, re.S)
+        if m_cfg:
+            try:
+                cfg = json.loads(m_cfg.group(1))
+                sources = cfg.get("sources")
+                if isinstance(sources, dict) and sources.get("file"):
+                    stream_url = str(sources["file"]).strip()
+                    stype = str(sources.get("type") or "").lower()
+                    vtype = "m3u8" if ("mpegurl" in stype or ".m3u8" in stream_url.lower() or "/stream/" in stream_url.lower()) else "mp4"
+                    return {"url": stream_url, "type": vtype, "quality": "auto", "referer": origin}
+                if isinstance(sources, list):
+                    for src in sources:
+                        if isinstance(src, dict) and src.get("file"):
+                            stream_url = str(src["file"]).strip()
+                            vtype = "m3u8" if ("mpegurl" in str(src.get("type") or "").lower() or ".m3u8" in stream_url.lower()) else "mp4"
+                            return {"url": stream_url, "type": vtype, "quality": str(src.get("label") or "auto"), "referer": origin}
+            except Exception as e:
+                log.debug("JuicyCodes config JSON parse failed: %s", e)
+        res = _scan_for_stream(decoded_js, referer=origin)
+        if res:
+            return res
+    return _scan_for_stream(html, referer=origin)
+
+
 async def _resolve_mixdrop(url: str) -> dict | None:
     """MixDrop player — unpack JS and read MDCore.wurl."""
     html = await http_client.get(url, headers=_player_headers(url), ttl=60)
@@ -612,10 +685,30 @@ async def _resolve_streamtape(url: str) -> dict | None:
 
 
 async def _resolve_generic(url: str) -> dict | None:
-    """Last resort — scan page for any m3u8/mp4 URL."""
+    """Last resort — scan page for JuicyCodes config or any m3u8/mp4 URL."""
     html = await http_client.get(url, headers=_player_headers(url), ttl=60)
     if not html:
         return None
+    if "_juicycodes(" in html:
+        decoded_js = _decode_juicycodes(html)
+        if decoded_js:
+            m_cfg = re.search(r"var\s+config\s*=\s*(\{.*\})\s*;?", decoded_js, re.S)
+            if m_cfg:
+                try:
+                    cfg = json.loads(m_cfg.group(1))
+                    sources = cfg.get("sources")
+                    if isinstance(sources, dict) and sources.get("file"):
+                        stream_url = str(sources["file"]).strip()
+                        stype = str(sources.get("type") or "").lower()
+                        vtype = "m3u8" if ("mpegurl" in stype or ".m3u8" in stream_url.lower() or "/stream/" in stream_url.lower()) else "mp4"
+                        p = urlparse(url)
+                        origin = f"{p.scheme}://{p.netloc}/" if p.scheme and p.netloc else url
+                        return {"url": stream_url, "type": vtype, "quality": "auto", "referer": origin}
+                except Exception:
+                    pass
+            res = _scan_for_stream(decoded_js, referer=url)
+            if res:
+                return res
     return _scan_for_stream(html, referer=url)
 
 async def _resolve_vidstream_sidecar(url: str) -> dict | None:

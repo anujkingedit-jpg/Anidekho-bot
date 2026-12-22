@@ -64,6 +64,7 @@ _SHORTENER_DOMAINS: dict[str, str] = {
     "filepress.site": "filepress",
     "filepress.store": "filepress",
     "codedew.com": "codedew",
+    "animetoonhindi.com": "codedew",
     "shrinkearn.com": "droplink",
     "arolinks.com": "droplink",
     "v2links.com": "droplink",
@@ -1349,29 +1350,30 @@ async def _bypass_codedew(url: str, http_client) -> str | None:
         loop = asyncio.get_running_loop()
 
         def _sync_bypass():
-            r = s.get(url, timeout=12)
-            if r.status_code != 200:
-                return None
-            soup = BeautifulSoup(r.text, "html.parser")
-            btn = soup.find(id="goBtn")
-            step2_href = (btn.get("data-href") or btn.get("href")) if btn else None
-            if not step2_href:
-                return None
-
-            step2_url = urljoin(url, step2_href)
-            r2 = s.get(step2_url, headers={"Referer": url}, timeout=12)
-            if r2.status_code != 200:
-                return None
-            soup2 = BeautifulSoup(r2.text, "html.parser")
-            btn2 = soup2.find(id="goBtn")
-            if btn2:
-                dest = (btn2.get("data-href") or btn2.get("href") or "").strip()
-                if dest:
-                    if dest.startswith("http"):
-                        return dest
-                    return urljoin(step2_url, dest)
+            cur_url = url
+            prev_url = url
+            base_host = (urlparse(url).hostname or "").lower()
+            last_html = ""
+            for _ in range(3):
+                r = s.get(cur_url, headers={"Referer": prev_url}, timeout=12, allow_redirects=True)
+                if r.status_code != 200:
+                    return None
+                last_html = r.text
+                soup = BeautifulSoup(r.text, "html.parser")
+                btn = soup.find(id="goBtn")
+                next_href = (btn.get("data-href") or btn.get("href") or "").strip() if btn else ""
+                if not next_href:
+                    break
+                next_url = urljoin(r.url, next_href)
+                next_host = (urlparse(next_url).hostname or "").lower()
+                if next_url.startswith("http") and next_host and next_host != base_host:
+                    return next_url
+                if next_url == cur_url:
+                    break
+                prev_url = r.url
+                cur_url = next_url
             for extractor in (_extract_js_redirect, _extract_atob):
-                dest = extractor(r2.text)
+                dest = extractor(last_html)
                 if dest:
                     return dest
             return None

@@ -58,6 +58,8 @@ _CLOUDFLARE_DOMAINS = (
     "gdflix.",
     "gdflink.",
     "codedew.com",
+    "animetoonhindi.com",
+    "razorshell.space",
     "4khdhub.",
     "toonflix.in",
     "drive.toonflix.in",

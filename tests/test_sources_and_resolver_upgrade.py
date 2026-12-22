@@ -507,3 +507,169 @@ def test_fourkhdhub_domain_and_movie_download_item_parsing():
     </div>
     """
     assert fourkhdhub._pick_mediators(BeautifulSoup(oversized_html, "html.parser"), 1, 1, "4K", limit=2) == []
+
+
+def test_animedekho_dgt_card_search_and_listing_parsing():
+    from api.parser import parse_search_html, parse_listing_page, RE_SERIES_URL
+
+    html = """
+    <div class="dgt-grid">
+      <a class="dgt-card" data-id="4198" href="https://animedekho.tv/series/solo-leveling-hindi/">
+        <div class="dgt-card__poster">
+          <img src="data:image/svg+xml;base64,PHN2Zz4=" data-src="https://image.tmdb.org/t/p/w342/sl.jpg" />
+          <span class="dgt-badge dgt-badge--rating">★ 9.4</span>
+          <span class="dgt-badge dgt-badge--ep">S2 E13</span>
+        </div>
+        <div class="dgt-card__title">Solo Leveling</div>
+        <div class="dgt-card__meta">2024 · Series</div>
+      </a>
+      <a class="dgt-card" data-id="8555" href="/movie/solo-leveling-reawakening/">
+        <div class="dgt-card__poster">
+          <img src="https://image.tmdb.org/t/p/w342/mov.jpg" />
+        </div>
+        <div class="dgt-card__title">Solo Leveling ReAwakening</div>
+      </a>
+    </div>
+    """
+    results = parse_search_html(html)
+    assert len(results) == 2
+    assert results[0].title == "Solo Leveling"
+    assert results[0].slug == "solo-leveling-hindi"
+    assert results[0].content_type == "series"
+    assert results[0].poster == "https://image.tmdb.org/t/p/w342/sl.jpg"
+    assert results[1].title == "Solo Leveling ReAwakening"
+    assert results[1].content_type == "movie"
+    assert results[1].url.endswith("/movie/solo-leveling-reawakening/")
+
+    listing = parse_listing_page(html, RE_SERIES_URL, "series")
+    assert len(listing.items) == 1
+    assert listing.items[0].title == "Solo Leveling"
+    assert listing.items[0].poster == "https://image.tmdb.org/t/p/w342/sl.jpg"
+
+
+def test_deadtoons_uses_deadbase_json_api_first():
+    from extractors.deadtoons import DeadToonsExtractor
+
+    ext = DeadToonsExtractor()
+    fake_api_resp = SimpleNamespace(
+        status_code=200,
+        json=lambda: {
+            "data": [
+                {
+                    "slug": "solo-leveling-s1",
+                    "title": "Solo Leveling Season 01 Multi Audio",
+                    "anime_slug": "solo-leveling",
+                    "season_number": 1,
+                    "type": "tv",
+                    "backdrop_img": {"high": "https://media.deadbase.host/w1280/abc.webp"},
+                }
+            ]
+        },
+    )
+    fake_scraper = MagicMock()
+    fake_scraper.get = MagicMock(return_value=fake_api_resp)
+    with (
+        patch("extractors.deadtoons._get_scraper", return_value=fake_scraper),
+        patch("extractors.domains.live_base", return_value="https://deadtoons.sbs"),
+    ):
+        res = ext._sync_search("Solo Leveling")
+    assert len(res) == 1
+    assert res[0]["url"] == "https://deadtoons.sbs/posts/solo-leveling-s1"
+    assert res[0]["anime_slug"] == "solo-leveling"
+    assert res[0]["season_number"] == 1
+    assert res[0]["poster"] == "https://media.deadbase.host/w1280/abc.webp"
+
+
+@pytest.mark.anyio
+async def test_animetoonhindi_zipper_multistep_bypass_and_detection():
+    from extractors.shortener import is_shortener, _bypass_codedew
+
+    assert is_shortener("https://animetoonhindi.com/zipper/?url=abc123")
+
+    step1 = SimpleNamespace(
+        status_code=200,
+        url="https://animetoonhindi.com/zipper/?url=abc123",
+        text='<button id="goBtn" data-href="/zipper/?url=xyz&ad_step=2">Continue</button>',
+    )
+    step2 = SimpleNamespace(
+        status_code=200,
+        url="https://animetoonhindi.com/zipper/?url=xyz&ad_step=2",
+        text='<button id="goBtn" data-href="https://hubcloud.mov/drive/uft03kgl668s6gf">Download</button>',
+    )
+    fake_scraper = MagicMock()
+    fake_scraper.get = MagicMock(side_effect=[step1, step2])
+    with patch("utils.proxy.create_scraper", return_value=fake_scraper):
+        dest = await _bypass_codedew("https://animetoonhindi.com/zipper/?url=abc123", None)
+    assert dest == "https://hubcloud.mov/drive/uft03kgl668s6gf"
+
+
+@pytest.mark.anyio
+async def test_juicycodes_razorshell_decoder_and_resolver():
+    import base64
+    from extractors.resolver import _decode_juicycodes, resolve_player_url, is_player_url
+
+    assert is_player_url("https://argon.razorshell.space/embed/RrGrHXplrGiIibj")
+
+    plain_js = 'var config = {"sources":{"type":"application\\/x-mpegURL","file":"https:\\/\\/cdn.example\\/stream\\/master.m3u8"}};'
+    smap = ("`", "%", "-", "+", "*", "$", "!", "_", "^", "=")
+    salt = 123
+    encoded_digits = "".join(f"{ord(ch) + salt:04d}" for ch in plain_js)
+    sym = "".join(smap[int(d)] for d in encoded_digits)
+    b64 = base64.b64encode(sym.encode()).decode()
+    salt_suffix = "".join(chr(int(d) + 100) for d in str(salt))
+    fake_html = f'<script>_juicycodes("{b64[:12]}"+"{b64[12:]}"+"{salt_suffix}");</script>'
+
+    assert _decode_juicycodes(fake_html) == plain_js
+
+    with patch("extractors.resolver.http_client.get", AsyncMock(return_value=fake_html)):
+        res = await resolve_player_url("https://argon.razorshell.space/embed/RrGrHXplrGiIibj")
+    assert res is not None
+    assert res["url"] == "https://cdn.example/stream/master.m3u8"
+    assert res["type"] == "m3u8"
+    assert res["referer"] == "https://argon.razorshell.space/"
+
+
+def test_toonflix_drive_url_entity_normalization():
+    import base64
+    from extractors.toonflix import ToonflixExtractor
+
+    ext = ToonflixExtractor()
+    b64_data = base64.b64encode(b"anime=Test&s=01&ep=01").decode()
+    season_html = f'''
+    <a href="https://drive.toonflix.in/index.php?data={b64_data}&#038;expires=1999999999&%23038;token=deadbeef">Watch</a>
+    '''
+    drive_html = '''
+    <div class="quality-card">4K 2160p <button onclick="handleLinkClick('go.php?abc=1&amp;def=2', 'download')">DL</button></div>
+    '''
+    seen_urls: list[str] = []
+
+    class _FakeResp:
+        def __init__(self, status_code=200, text="", headers=None):
+            self.status_code = status_code
+            self.text = text
+            self.headers = headers or {}
+
+    class _FakeScraper:
+        def __init__(self):
+            self.cookies = MagicMock()
+
+        def get(self, url, **kwargs):
+            seen_urls.append(url)
+            if "toonflix.in/test-s1" in url:
+                return _FakeResp(200, season_html)
+            if "drive.toonflix.in/index.php" in url:
+                return _FakeResp(200, drive_html)
+            if "action=start" in url:
+                return _FakeResp(302, "", {"Location": "https://cdn.example/file.mkv"})
+            return _FakeResp(200, "action=start&token=tok123")
+
+    with (
+        patch("extractors.toonflix._get_scraper", return_value=_FakeScraper()),
+        patch.object(ext, "_sync_search", return_value=[{"title": "Test Season 1", "url": "https://toonflix.in/test-s1/"}]),
+    ):
+        res = ext._sync_resolve("Test", 1, 1, "4K")
+    assert res is not None
+    assert res["url"] == "https://cdn.example/file.mkv"
+    assert any("expires=1999999999&token=deadbeef" in u for u in seen_urls)
+    assert not any("%23038" in u or "&#038;" in u for u in seen_urls)
+

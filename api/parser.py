@@ -60,6 +60,38 @@ def parse_search_html(html: str) -> list[SearchResult]:
     results = []
     seen = set()
 
+    # Modern AnimeDekho DragonTheme (/browse/?q=..., /series/, /movie/) renders
+    # <a class="dgt-card" href="..."> with <div class="dgt-card__title"> and lazy data-src img.
+    dgt_cards = soup.select("a.dgt-card[href]")
+    if dgt_cards:
+        for card in dgt_cards:
+            href = card["href"].strip()
+            m_series = RE_SERIES_URL.match(href)
+            m_movie = RE_MOVIE_URL.match(href)
+            if not (m_series or m_movie):
+                continue
+            slug = (m_series or m_movie).group(1)
+            if slug in seen:
+                continue
+            seen.add(slug)
+            c_type = "series" if m_series else "movie"
+            title_el = card.select_one(".dgt-card__title") or card.find(["h2", "h3", "h4"])
+            title = title_el.get_text(" ", strip=True) if title_el else slug_to_title(slug)
+            poster = ""
+            img = card.find("img")
+            if img:
+                p_url = img.get("data-src") or img.get("src") or ""
+                if is_valid_poster_url(p_url):
+                    poster = p_url
+            if not href.startswith("http") and href.startswith("/"):
+                href = f"{_base_url()}{href}"
+            results.append(SearchResult(
+                title=title, slug=slug, url=href,
+                content_type=c_type, poster=poster,
+            ))
+        if results:
+            return results
+
     for article in soup.find_all("article"):
         link = article.find("a", href=True)
         if not link:
@@ -116,7 +148,8 @@ def parse_listing_page(html: str, url_re: re.Pattern, content_type: str) -> Pagi
         slug = m.group(1)
         seen.add(slug)
 
-        title = a.get_text(strip=True)
+        title_el = a.select_one(".dgt-card__title") or a.find(["h2", "h3", "h4"])
+        title = title_el.get_text(" ", strip=True) if title_el else a.get_text(strip=True)
         if not title or title.lower() in ("watch series", "series", "watch movies", "movies"):
             title = slug_to_title(slug)
 

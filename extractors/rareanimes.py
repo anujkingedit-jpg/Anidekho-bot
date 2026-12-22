@@ -172,7 +172,10 @@ class RareAnimesExtractor:
                     continue
                 parent_txt = (a.parent.get_text(" ", strip=True) if a.parent else "")[:160]
                 if ep_re.search(txt) or ep_re.search(href) or (
-                    ep_re.search(parent_txt) and any(h in href.lower() for h in ("codedew", "hubcloud", "mega", "drive.google", "streamwish", "filemoon", "pixeldrain", "workers.dev"))
+                    ep_re.search(parent_txt) and any(h in href.lower() for h in (
+                        "codedew", "animetoonhindi", "zipper", "hubcloud", "mega",
+                        "drive.google", "streamwish", "filemoon", "pixeldrain", "workers.dev",
+                    ))
                 ):
                     seen_hrefs.append(href)
                     ep_qualities[href] = _detect_q(f"{txt} {href} {parent_txt}")

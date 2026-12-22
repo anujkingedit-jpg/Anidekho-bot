@@ -139,9 +139,13 @@ class ToonflixExtractor:
             return None
 
         # Step 3: Find matching episode drive link
+        def _normalize_drive_url(raw_href: str) -> str:
+            u = html_mod.unescape(raw_href or "").strip()
+            return u.replace("&%23038;", "&").replace("&#038;", "&").replace("&amp;", "&")
+
         drive_url = None
         for a in soup_page.find_all("a", href=True):
-            href = a["href"]
+            href = _normalize_drive_url(a["href"])
             if "drive.toonflix.in" in href and "data=" in href:
                 raw = href.split("data=")[1].split("&")[0]
                 try:
@@ -159,7 +163,7 @@ class ToonflixExtractor:
 
         if not drive_url:
             # Check if there are other episode links on page
-            all_drive = [a["href"] for a in soup_page.find_all("a", href=True) if "drive.toonflix.in" in a["href"]]
+            all_drive = [_normalize_drive_url(a["href"]) for a in soup_page.find_all("a", href=True) if "drive.toonflix.in" in a["href"]]
             if len(all_drive) >= episode:
                 drive_url = all_drive[episode - 1]
 
@@ -169,9 +173,9 @@ class ToonflixExtractor:
 
         # Step 4: Visit drive.toonflix.in/index.php
         try:
-            s.cookies.set("toon_short_count", "3")
-            s.cookies.set("tf_sys_pref", "12h")
-            r_drive = s.get(drive_url, timeout=15)
+            s.cookies.set("toon_short_count", "3", domain="drive.toonflix.in")
+            s.cookies.set("tf_sys_pref", "12h", domain="drive.toonflix.in")
+            r_drive = s.get(drive_url, headers={"Referer": target_page_url}, timeout=15)
             if r_drive.status_code != 200:
                 return None
             soup_drive = BeautifulSoup(r_drive.text, "html.parser")

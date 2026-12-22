@@ -37,6 +37,38 @@ class DeadToonsExtractor:
         loop = asyncio.get_running_loop()
         return await loop.run_in_executor(None, self._sync_search, query)
 
+    def _parse_api_posts(self, items: list[dict]) -> list[dict]:
+        results: list[dict] = []
+        seen: set[str] = set()
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            slug = (item.get("slug") or "").strip()
+            title = (item.get("title") or item.get("anime_name") or "").strip()
+            if not slug or not title or slug in seen:
+                continue
+            seen.add(slug)
+            backdrop = item.get("backdrop_img") or item.get("poster") or {}
+            poster = ""
+            if isinstance(backdrop, dict):
+                p_url = backdrop.get("high") or backdrop.get("mid") or backdrop.get("low") or ""
+                if is_valid_poster_url(p_url):
+                    poster = p_url
+            entry: dict = {
+                "title": title,
+                "url": f"{self._base_url}/posts/{slug}",
+                "poster": poster,
+                "source": "DeadToons",
+            }
+            if item.get("anime_slug"):
+                entry["anime_slug"] = item["anime_slug"]
+            if item.get("season_number") is not None:
+                entry["season_number"] = item["season_number"]
+            if item.get("type"):
+                entry["type"] = item["type"]
+            results.append(entry)
+        return results
+
     def _sync_search(self, query: str) -> list[dict]:
         s = _get_scraper()
         from extractors import domains
@@ -50,6 +82,21 @@ class DeadToonsExtractor:
         # Strip stray brackets/quotes — a query like "Solo Leveling (" returns
         # far fewer (or zero) results than the clean title.
         search_query = re.sub(r"^[\s([{\"'`]+|[\s)\]}\"'`]+$", "", search_query).strip() or search_query
+
+        # Primary: DeadBase public JSON API (fast, structured, immune to Next.js HTML changes)
+        try:
+            api_url = f"{self._api_base}/posts?q={quote_plus(search_query)}"
+            ra = s.get(api_url, timeout=12)
+            if ra.status_code == 200:
+                payload = ra.json()
+                data_list = payload.get("data") if isinstance(payload, dict) else None
+                if isinstance(data_list, list) and data_list:
+                    api_results = self._parse_api_posts(data_list)
+                    if api_results:
+                        return api_results
+        except Exception as e:
+            log.debug("DeadToons API search failed for '%s': %s", query, e)
+
         url = f"{self._base_url}/search?q={quote_plus(search_query)}"
 
         try:
@@ -111,6 +158,21 @@ class DeadToonsExtractor:
         s = _get_scraper()
         from extractors import domains
         domains.live_base(self, "deadtoons")
+
+        # Primary: DeadBase public JSON API
+        try:
+            api_url = f"{self._api_base}/posts?page={page}&limit=20"
+            ra = s.get(api_url, timeout=12)
+            if ra.status_code == 200:
+                payload = ra.json()
+                data_list = payload.get("data") if isinstance(payload, dict) else None
+                if isinstance(data_list, list) and data_list:
+                    api_results = self._parse_api_posts(data_list)
+                    if api_results:
+                        return api_results
+        except Exception as e:
+            log.debug("DeadToons API get_recent failed (page %d): %s", page, e)
+
         url = f"{self._base_url}/?page={page}" if page > 1 else self._base_url
         try:
             r = s.get(url, timeout=12)
@@ -312,10 +374,23 @@ class DeadToonsExtractor:
             slug = None
             is_movie = False
 
-            # 0. Check if target_post URL itself is an episode link: /episode/<slug>/<season>x<episode>
+            # 0. Prefer structured anime_slug when search came from DeadBase JSON API
+            if target_post.get("anime_slug"):
+                slug = str(target_post["anime_slug"]).strip()
+                if str(target_post.get("type") or "").lower() == "movie":
+                    is_movie = True
+                if target_post.get("season_number") is not None and not is_movie:
+                    try:
+                        sn = int(target_post["season_number"])
+                        if sn > 0 and (not season or season == 1):
+                            season = sn
+                    except Exception:
+                        pass
+
+            # 0b. Check if target_post URL itself is an episode link: /episode/<slug>/<season>x<episode>
             post_url = target_post.get("url", "")
             m_ep_url = re.search(r"/episode/([^/?#]+)(?:/(\d+)x(\d+))?", post_url)
-            if m_ep_url:
+            if not slug and m_ep_url:
                 slug = m_ep_url.group(1)
                 if m_ep_url.group(2) and (not season or season == 1):
                     try:
