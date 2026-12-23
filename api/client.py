@@ -105,6 +105,24 @@ class AnimeDekhoAPI:
 
     # ── Search ────────────────────────────────────────────────────
 
+    def _register_animedekho_results(self, results: list[SearchResult]) -> None:
+        """Cache AnimeDekho search titles/posters so fallback handlers avoid mangling DMCA slugs."""
+        try:
+            from extractors.multisource import multi_source_manager
+            from utils.helpers import short_slug
+            for res in results:
+                meta = {
+                    "source": "AnimeDekho",
+                    "title": res.title,
+                    "url": res.url,
+                    "poster": res.poster,
+                    "content_type": res.content_type,
+                }
+                multi_source_manager._slug_registry[res.slug] = meta
+                multi_source_manager._slug_registry[short_slug(res.slug)] = meta
+        except Exception:
+            pass
+
     async def _search_animedekho(self, query: str, page: int = 1) -> list[SearchResult]:
         """Internal search against AnimeDekho DGT REST, AJAX, and GET ?s= endpoints."""
         base = self._live_base()
@@ -149,6 +167,7 @@ class AnimeDekhoAPI:
                                     source="AnimeDekho",
                                 ))
                             if results:
+                                self._register_animedekho_results(results)
                                 log.info("AnimeDekho DGT REST search returned %d result(s) for '%s' (term: '%s')",
                                          len(results), query, q_term)
                                 return results
@@ -188,6 +207,7 @@ class AnimeDekhoAPI:
                     if html:
                         results = parse_search_html(html)
                         if results:
+                            self._register_animedekho_results(results)
                             return results
             except Exception as e:
                 log.warning("AJAX search failed on attempt %d: %s", attempt + 1, e)
@@ -205,6 +225,7 @@ class AnimeDekhoAPI:
             if html:
                 results = parse_search_html(html)
                 if results:
+                    self._register_animedekho_results(results)
                     return results
         except Exception as e:
             log.warning("Direct GET search fallback failed for '%s': %s", query, e)
@@ -490,13 +511,14 @@ class AnimeDekhoAPI:
         if dgt_pid and episode.dgt_episode_id:
             try:
                 base = self._live_base()
-                watch_data = await self._fetch_watch_data(dgt_pid, episode.dgt_episode_id)
+                ep_page_url = episode.page_url or f"{base}{cfg.episode_path}/{ep_slug}/"
+                watch_data = await self._fetch_watch_data(dgt_pid, episode.dgt_episode_id, referer=ep_page_url)
                 # 2026-10: the site gated /watch behind an ad-verification step.
                 # When the plain path comes back gated, unlock it in a real
                 # browser context (non-headless under Xvfb) and retry.
                 if watch_data.get("gated") and not watch_data.get("sources"):
                     unlocked = await _unlock_gated_watch(
-                        base, episode.page_url or f"{base}{cfg.episode_path}/{ep_slug}/",
+                        base, ep_page_url,
                         dgt_pid, episode.dgt_episode_id,
                     )
                     if unlocked:
@@ -543,17 +565,23 @@ class AnimeDekhoAPI:
                 ))
         return dgt_servers
 
-    async def _fetch_watch_data(self, post_id: int | str, episode_id: int | str) -> dict:
+    async def _fetch_watch_data(self, post_id: int | str, episode_id: int | str, referer: str = "") -> dict:
         base = self._live_base()
         watch_url = f"{base}/wp-json/dgt/v1/watch"
         post_body = json.dumps({
             "post_id": post_id,
             "episode_id": episode_id,
         })
+        watch_headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain, */*",
+            "Origin": base.rstrip("/"),
+            "Referer": referer or f"{base}/",
+        }
         watch_resp = await http_client.post(
             watch_url,
             data=post_body,
-            headers={"Content-Type": "application/json"},
+            headers=watch_headers,
         )
         if not watch_resp:
             return {}
@@ -569,7 +597,7 @@ class AnimeDekhoAPI:
                 gate_url = urljoin(base, gate_url)
             log.info("DGT watch endpoint gated; unlocking via gate URL: %s", gate_url)
             try:
-                gate_html = await http_client.get_no_cache(gate_url)
+                gate_html = await http_client.get_no_cache(gate_url, headers={"Referer": watch_headers["Referer"]})
                 verify_url = None
                 shortlink_match = re.search(
                     r'name=["\']shortlink["\'][^>]*value=["\']([^"\']+)["\']',
@@ -590,12 +618,12 @@ class AnimeDekhoAPI:
                     if verify_url.startswith("/"):
                         verify_url = urljoin(base, verify_url)
                     log.info("Visiting DGT verification URL: %s", verify_url)
-                    await http_client.get_no_cache(verify_url)
+                    await http_client.get_no_cache(verify_url, headers={"Referer": gate_url})
                     # Re-fetch watch data now that verification cookie is set
                     watch_resp = await http_client.post(
                         watch_url,
                         data=post_body,
-                        headers={"Content-Type": "application/json"},
+                        headers=watch_headers,
                     )
                     if watch_resp:
                         watch_data = json.loads(watch_resp)
@@ -635,9 +663,9 @@ class AnimeDekhoAPI:
         if movie_post_id:
             try:
                 base = self._live_base()
-                watch_data = await self._fetch_watch_data(movie_post_id, 0)
+                movie_page_url = getattr(movie, "page_url", None) or movie.url or f"{base}{cfg.movies_path}/{slug}/"
+                watch_data = await self._fetch_watch_data(movie_post_id, 0, referer=movie_page_url)
                 if watch_data.get("gated") and not watch_data.get("sources"):
-                    movie_page_url = getattr(movie, "page_url", None) or movie.url or f"{base}{cfg.movies_path}/{slug}/"
                     unlocked = await _unlock_gated_watch(
                         base, movie_page_url,
                         movie_post_id, 0,

@@ -38,8 +38,11 @@ def short_slug(slug: str, maxlen: int | None = None) -> str:
 
 
 def clean_title(raw: str) -> str:
-    for sep in ("–", "|", " - AnimeDekho", " - Watch"):
+    if not raw:
+        return ""
+    for sep in ("–", "|", " - AnimeDekho", " - Anime Dekho", " - Watch"):
         raw = raw.split(sep)[0]
+    raw = re.sub(r"(?i)^\s*(?:watch\s+online|watch|download)\s+", "", raw)
     return raw.strip()
 
 

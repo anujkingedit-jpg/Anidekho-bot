@@ -337,8 +337,10 @@ async def _handle_movie_detail(client: Client, q: CallbackQuery, slug: str):
         log.warning("api.get_movie failed for '%s' (%s), using fallback movie skeleton...", slug, e)
         from api.models import Movie
         from utils.helpers import slug_to_title
-        title = slug_to_title(slug)
-        movie = Movie(title=title, slug=slug, url="", description="Available via fallback network.", servers=[])
+        from extractors.multisource import multi_source_manager
+        _reg = multi_source_manager.get_slug_info(slug) or {}
+        title = str(_reg.get("title") or "").strip() or slug_to_title(slug)
+        movie = Movie(title=title, slug=slug, url=str(_reg.get("url") or ""), poster=str(_reg.get("poster") or "") or None, description="Available via fallback network.", servers=[])
 
     # Skeleton: show default quality buttons instantly, resolve on download
     from config.settings import settings
@@ -437,6 +439,15 @@ async def _handle_episode(q: CallbackQuery, ep_slug: str, raw_payload: str = "")
         log.warning("api.get_episode failed for '%s': %s", ep_slug, e)
         series_slug = extract_series_slug(ep_slug) or (extract_series_slug(raw_payload) if raw_payload else "")
         series_name = slug_to_title(series_slug) if series_slug else "Episode"
+        if series_slug:
+            try:
+                from extractors.multisource import multi_source_manager
+                _reg = multi_source_manager.get_slug_info(series_slug) or {}
+                _rt = str(_reg.get("title") or "").strip()
+                if len(_rt) >= 3:
+                    series_name = _rt
+            except Exception:
+                pass
         title = f"{series_name} S{s_num}E{e_num:02d}"
         from api.models import Episode
         episode = Episode(number=e_num, slug=ep_slug, season=s_num, title=title, servers=[])
@@ -546,13 +557,16 @@ async def _real_series_title(series_slug: str, fallback: str = "") -> str:
     """
     if not series_slug:
         return fallback
+    _reg_title = ""
     try:
         from extractors.multisource import multi_source_manager
         _info = multi_source_manager.get_slug_info(series_slug)
-        if _info and _info.get("source") and _info["source"] != "AnimeDekho":
-            _t = _info.get("title")
-            if _t and len(str(_t).strip()) >= 3:
-                return str(_t).strip()
+        if _info:
+            _t = str(_info.get("title") or "").strip()
+            if len(_t) >= 3:
+                if _info.get("source") and _info["source"] != "AnimeDekho":
+                    return _t
+                _reg_title = _t
     except Exception:
         pass
     try:
@@ -562,6 +576,8 @@ async def _real_series_title(series_slug: str, fallback: str = "") -> str:
             return str(_t).strip()
     except Exception:
         pass
+    if _reg_title:
+        return _reg_title
     try:
         from bot.database import db as _db
         if _db:

@@ -553,6 +553,27 @@ class MultiSourceManager:
                         curr_url = resolved["url"]
                         if not resolved_referer and resolved.get("referer"):
                             resolved_referer = resolved["referer"]
+                        # Promote exact HLS variant when the player returns a master playlist
+                        # with explicit resolutions (e.g. TOONo JuicyCodes 720p/360p).
+                        r_quals = [
+                            qo for qo in (resolved.get("qualities") or [])
+                            if getattr(qo, "url", "") and getattr(qo, "resolution", "").lower() not in ("", "auto", "unknown")
+                        ]
+                        if r_quals and got_norm == "Unknown":
+                            matched_q = next(
+                                (qo for qo in r_quals if qualities_match(quality_pref, qo.resolution)),
+                                None,
+                            )
+                            if matched_q and is_valid_media_destination(matched_q.url):
+                                curr_url = matched_q.url
+                                got_q = matched_q.resolution
+                                got_norm = normalize_quality(got_q)
+                                log.info("Selected exact HLS variant [%s] via %s", got_q, name)
+                            elif want_norm != "Unknown":
+                                avail = ", ".join(qo.resolution for qo in r_quals)
+                                log.info("Source '%s' HLS only has [%s] for [%s] request — skipping", name, avail, quality_pref)
+                                last_fail_reason = f"{name}: HLS has [{avail}], not {quality_pref}"
+                                continue
                     else:
                         log.warning("Player embed resolution failed or returned invalid media for %s on %s; trying next mirror", curr_url[:60], name)
                         last_fail_reason = f"{name}: player unresolvable"
@@ -612,10 +633,18 @@ class MultiSourceManager:
         V3 #10: result carries provider/original/resolved/stage diagnostics.
         V3 #16: among exact-quality candidates the fastest healthy link wins.
         """
-        from utils.anime_match import normalize_quality, qualities_match
+        from utils.anime_match import normalize_quality, qualities_match, _fold_ascii
         from extractors.health_probe import infer_provider, select_fastest_healthy
-        clean_title = re.sub(r"(?i)\s*(?:season\s*\d+|s\d+|hindi|dubbed|subbed|multi-audio|tamil|telugu).*$", "", series_title).strip()
-        search_title = clean_title or series_title or slug_to_title(series_slug)
+        raw_title = _fold_ascii(series_title or "")
+        # Strip SEO prefixes like "Watch Online ", "Watch ", "Download "
+        raw_title = re.sub(r"(?i)^\s*(?:watch\s+online|watch|download)\s+", "", raw_title).strip()
+        # Strip SEO episode/language/season suffixes ("1x1 in Hindi", "Hindi Season 1 Episode 1 in Hindi")
+        clean_title = re.sub(
+            r"(?i)\s*(?:[-–|]\s*anime\s*dekho.*|\b\d{1,2}x\d{1,3}\b.*|\b(?:season|episode|ep)\s*\d+.*|\bs\d+(?:e\d+)?\b.*|\bin\s+(?:hindi|tamil|telugu|english|japanese)\b.*|\b(?:hindi|dubbed|subbed|multi[\s-]?audio|tamil|telugu|episodes?)\b.*)$",
+            "",
+            raw_title,
+        ).strip()
+        search_title = clean_title or raw_title or _fold_ascii(slug_to_title(series_slug))
         search_title = re.sub(r"[’'\"\-_:!?]+", " ", search_title).strip()
         # Strip unbalanced trailing brackets left by the suffix removal above
         # ("Solo Leveling (Hindi Dubbed)" → "Solo Leveling ("), which broke
@@ -720,8 +749,9 @@ class MultiSourceManager:
                         unknown_candidates.append(entry)
                 if not _done:
                     log.info(
-                        "MultiSource: stopped waiting after %.0fs — %d exact / %d unknown candidate(s)",
-                        _RESOLVE_HARD_CAP, len(exact_candidates), len(unknown_candidates),
+                        "MultiSource: stopped waiting after %.1fs — %d exact / %d unknown candidate(s)",
+                        _RESOLVE_HARD_CAP - max(0.0, _hard_deadline - _loop.time()),
+                        len(exact_candidates), len(unknown_candidates),
                     )
                     break
                 if _grace_deadline is None and exact_candidates:

@@ -696,8 +696,9 @@ async def n_m3u8dl_re_download(
             "-M", "format=mp4",
             "--select-audio", "all",
             "--select-subtitle", "all",
-            "--header", f"Referer: {origin}/",
+            "--header", f"Referer: {origin.rstrip('/')}/",
             "--header", "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+            "--header", "Accept-Language: en-US,en;q=0.9",
         ]
 
         if select_res and height:
@@ -992,7 +993,11 @@ async def ffmpeg_download(
 
     log.info("FFmpeg fallback download: url=%s quality=%s", stream_url[:120], quality)
     origin = referer or _get_origin(stream_url)
-    headers = f"Referer: {origin}/\r\nUser-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n"
+    headers = (
+        f"Referer: {origin.rstrip('/')}/\r\n"
+        "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36\r\n"
+        "Accept-Language: en-US,en;q=0.9\r\n"
+    )
     remux = [
         *(["-http_proxy", get_proxy_url()] if get_proxy_url() and not should_bypass_proxy(stream_url) else []),
         "-i", stream_url, "-map", "0:v:0", "-map", "0:a?", "-c", "copy",

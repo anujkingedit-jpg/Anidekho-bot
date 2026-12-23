@@ -148,12 +148,14 @@ class RareAnimesExtractor:
                 content = soup
 
             # Search for episode-specific link or download section.
-            # Issue #33 item 1: collect EVERY server for this episode instead of
-            # the first <a> we meet — the site lists several mirrors per ep and
-            # the first one is frequently the dead one.
+            # Issue #33 item 1 + #39: collect EVERY server for this episode —
+            # both inline rows ("Episode 01 ... [DLBeta]") and sibling-row
+            # blocks ("<p>Episode 01 – Title</p><p>Hindi Uncut – [HubCloud]...</p>").
             seen_hrefs: list[str] = []
             ep_qualities: dict[str, str] = {}
+            ep_scores: dict[str, tuple[int, int]] = {}
             ep_re = re.compile(rf"(?:ep|episode|e)\s*0*{episode}\b|\b{season}x0*{episode}\b|s0*{season}e0*{episode}\b", re.I)
+            any_ep_hdr_re = re.compile(r"^\s*(?:ep|episode)\s*\d+\b", re.I)
 
             def _detect_q(blob: str) -> str:
                 low = blob.lower()
@@ -162,23 +164,83 @@ class RareAnimesExtractor:
                         return q_out
                 return "Unknown"
 
+            def _mirror_score(row_txt: str, link_txt: str, href: str) -> tuple[int, int]:
+                r_low = row_txt.lower()
+                l_low = link_txt.lower()
+                h_low = href.lower()
+                # Language priority: Hindi/Multi/Uncut > unspecified > Tamil/Telugu-only
+                if any(k in r_low for k in ("hindi", "multi", "dual")):
+                    lang_rank = 0
+                elif any(k in r_low for k in ("tamil", "telugu", "bengali", "malayalam")):
+                    lang_rank = 2
+                else:
+                    lang_rank = 1
+                # Mirror priority: HubCloud > direct/pixeldrain/gdrive > WatchMultiQuality > others
+                if "hubcloud" in l_low or "hubcloud" in h_low:
+                    host_rank = 0
+                elif any(k in h_low for k in ("pixeldrain", "workers.dev", "drive.google")):
+                    host_rank = 1
+                elif "watchmultiquality" in l_low or "multiquality" in l_low:
+                    host_rank = 2
+                elif "dlbeta" in l_low:
+                    host_rank = 4
+                else:
+                    host_rank = 3
+                return (lang_rank, host_rank)
+
+            def _record_link(href: str, link_txt: str, context_txt: str) -> None:
+                if href in seen_hrefs:
+                    return
+                seen_hrefs.append(href)
+                ep_qualities[href] = _detect_q(f"{link_txt} {href} {context_txt}")
+                ep_scores[href] = _mirror_score(context_txt, link_txt, href)
+
+            _mirror_hosts = (
+                "codedew", "animetoonhindi", "zipper", "hubcloud", "mega",
+                "drive.google", "streamwish", "filemoon", "pixeldrain", "workers.dev",
+            )
+
+            # Pass 1: inline anchor / same-parent match
             for a in content.find_all("a", href=True):
                 txt = a.get_text(" ", strip=True)
                 raw_href = a["href"].strip()
                 if not raw_href or raw_href.startswith("#") or raw_href.startswith("javascript:"):
                     continue
                 href = urljoin(post_url, raw_href)
-                if not href.startswith("http") or href in seen_hrefs:
+                if not href.startswith("http"):
                     continue
                 parent_txt = (a.parent.get_text(" ", strip=True) if a.parent else "")[:160]
                 if ep_re.search(txt) or ep_re.search(href) or (
-                    ep_re.search(parent_txt) and any(h in href.lower() for h in (
-                        "codedew", "animetoonhindi", "zipper", "hubcloud", "mega",
-                        "drive.google", "streamwish", "filemoon", "pixeldrain", "workers.dev",
-                    ))
+                    ep_re.search(parent_txt) and any(h in href.lower() for h in _mirror_hosts)
                 ):
-                    seen_hrefs.append(href)
-                    ep_qualities[href] = _detect_q(f"{txt} {href} {parent_txt}")
+                    _record_link(href, txt, parent_txt)
+
+            # Pass 2: sibling-block layout ("<p>Episode 01 – Title</p>" followed
+            # by "<p>Hindi Uncut – [ HubCloud ] [ DLBeta ]</p>" until next episode)
+            blocks = content.find_all(["h2", "h3", "h4", "h5", "p", "li"])
+            in_target_ep = False
+            for blk in blocks:
+                blk_txt = blk.get_text(" ", strip=True)
+                if not blk_txt:
+                    continue
+                has_mirror = any(
+                    any(h in a["href"].lower() for h in _mirror_hosts)
+                    for a in blk.find_all("a", href=True)
+                )
+                if not has_mirror and any_ep_hdr_re.search(blk_txt):
+                    if ep_re.search(blk_txt):
+                        in_target_ep = True
+                    elif in_target_ep:
+                        break
+                    continue
+                if in_target_ep and has_mirror:
+                    for a in blk.find_all("a", href=True):
+                        raw_href = a["href"].strip()
+                        if not raw_href or raw_href.startswith("#") or raw_href.startswith("javascript:"):
+                            continue
+                        href = urljoin(post_url, raw_href)
+                        if href.startswith("http") and any(h in href.lower() for h in _mirror_hosts):
+                            _record_link(href, a.get_text(" ", strip=True), blk_txt[:160])
 
             if not seen_hrefs:
                 for ifr in content.find_all("iframe"):
@@ -187,18 +249,22 @@ class RareAnimesExtractor:
                         continue
                     src = urljoin(post_url, src)
                     if src.startswith("http") and src not in seen_hrefs:
-                        seen_hrefs.append(src)
-                        ep_qualities[src] = _detect_q(src)
+                        _record_link(src, "", src)
 
             if not seen_hrefs:
                 return None
 
-            # Prefer servers matching quality_pref (when known), and available (non-benched) mirrors
+            # Prefer servers matching quality_pref (when known), Hindi + HubCloud
+            # mirrors, and available (non-benched) URLs.
             from extractors import reliability as _rel
             from utils.anime_match import qualities_match
             available = [u for u in seen_hrefs if _rel.is_available(u)]
             ordered = available + [u for u in seen_hrefs if u not in available]
-            ordered.sort(key=lambda u: 0 if (ep_qualities.get(u, "Unknown") != "Unknown" and qualities_match(quality_pref, ep_qualities[u])) else 1)
+            ordered.sort(key=lambda u: (
+                0 if _rel.is_available(u) else 1,
+                0 if (ep_qualities.get(u, "Unknown") != "Unknown" and qualities_match(quality_pref, ep_qualities[u])) else 1,
+                ep_scores.get(u, (1, 3)),
+            ))
             ep_url = ordered[0]
             det_q = ep_qualities.get(ep_url, "Unknown")
 

@@ -174,13 +174,33 @@ def parse_listing_page(html: str, url_re: re.Pattern, content_type: str) -> Pagi
     return PaginatedResult(items=items, current_page=1, max_page=max_page)
 
 
+def _snapshot_title(soup: BeautifulSoup, *element_ids: str) -> str:
+    """Extract clean canonical title from DragonTheme ``data-snapshot`` JSON."""
+    import json
+    for eid in element_ids:
+        el = soup.find(id=eid)
+        raw_snap = el.get("data-snapshot") if el else None
+        if not raw_snap:
+            continue
+        try:
+            snap = json.loads(raw_snap)
+            t = str(snap.get("title") or "").strip() if isinstance(snap, dict) else ""
+            if t:
+                return t
+        except Exception:
+            continue
+    return ""
+
+
 def parse_series_detail(html: str, slug: str) -> Series:
     """Parse a series page — extract seasons, episodes, metadata."""
     soup = BeautifulSoup(html, "html.parser")
 
-    # Title
-    title_tag = soup.find("title")
-    title = clean_title(title_tag.get_text(strip=True)) if title_tag else slug_to_title(slug)
+    # Title (prefer clean DGT data-snapshot title over SEO <title>)
+    title = _snapshot_title(soup, "dgt-title", "dgt-watch")
+    if not title:
+        title_tag = soup.find("title")
+        title = clean_title(title_tag.get_text(strip=True)) if title_tag else slug_to_title(slug)
 
     # Poster
     poster = None
@@ -323,8 +343,10 @@ def parse_episode_page(html: str, ep_slug: str) -> Episode:
     """Parse episode page — extract post ID and default server URL."""
     soup = BeautifulSoup(html, "html.parser")
 
-    title_tag = soup.find("title")
-    title = clean_title(title_tag.get_text(strip=True)) if title_tag else ep_slug
+    title = _snapshot_title(soup, "dgt-watch", "dgt-title")
+    if not title:
+        title_tag = soup.find("title")
+        title = clean_title(title_tag.get_text(strip=True)) if title_tag else ep_slug
 
     # Extract season x episode from slug
     m = re.match(r".*-(\d+)x(\d+)$", ep_slug)
@@ -379,8 +401,10 @@ def parse_movie_page(html: str, slug: str) -> Movie:
     """Parse movie page — similar to episode but for movies."""
     soup = BeautifulSoup(html, "html.parser")
 
-    title_tag = soup.find("title")
-    title = clean_title(title_tag.get_text(strip=True)) if title_tag else slug_to_title(slug)
+    title = _snapshot_title(soup, "dgt-title", "dgt-watch")
+    if not title:
+        title_tag = soup.find("title")
+        title = clean_title(title_tag.get_text(strip=True)) if title_tag else slug_to_title(slug)
 
     poster = None
     og = soup.find("meta", property="og:image")

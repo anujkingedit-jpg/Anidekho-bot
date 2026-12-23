@@ -40,13 +40,23 @@ _METADATA_NOISE = {
 }
 
 
+def _fold_ascii(text: str) -> str:
+    """Fold Unicode diacritics (e.g. 'Shippūden' → 'Shippuden') for matching."""
+    import unicodedata
+    if not text:
+        return ""
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode("ascii")
+
+
 def normalize_tokens(title: str) -> set[str]:
-    toks = re.sub(r"[^a-z0-9 ]", " ", (title or "").lower()).split()
+    folded = _fold_ascii(title).lower()
+    toks = re.sub(r"[^a-z0-9 ]", " ", folded).split()
     return {t for t in toks if len(t) > 2 and t not in _STOP}
 
 
 def _ordered_significant_tokens(title: str) -> list[str]:
-    toks = re.sub(r"[^a-z0-9 ]", " ", (title or "").lower()).split()
+    folded = _fold_ascii(title).lower()
+    toks = re.sub(r"[^a-z0-9 ]", " ", folded).split()
     return [t for t in toks if len(t) > 2 and t not in _STOP and t not in _METADATA_NOISE]
 
 
@@ -55,8 +65,8 @@ def is_confident_match(query: str, candidate_title: str, candidate_url: str = ""
     q_toks = normalize_tokens(query)
     if not q_toks:
         return False
-    c_blob = f"{candidate_title} {candidate_url}".lower()
-    if _LISTICLE_RE.search(c_blob) and not _LISTICLE_RE.search((query or "").lower()):
+    c_blob = _fold_ascii(f"{candidate_title} {candidate_url}").lower()
+    if _LISTICLE_RE.search(c_blob) and not _LISTICLE_RE.search(_fold_ascii(query or "").lower()):
         return False
     c_toks = normalize_tokens(candidate_title + " " + candidate_url)
     overlap = q_toks & c_toks

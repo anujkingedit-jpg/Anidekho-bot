@@ -773,3 +773,300 @@ def test_fourkhdhub_av1_fallback_backup_mirror_and_no_hubdrive_html_leak():
         assert fourkhdhub._sync_resolve("Show", 1, 1, "1080p") is None
 
 
+def test_issue38_unicode_folding_and_clean_title():
+    from utils.anime_match import _fold_ascii, normalize_tokens, is_confident_match
+    from utils.helpers import clean_title
+
+    assert _fold_ascii("Naruto Shippūden") == "Naruto Shippuden"
+    assert normalize_tokens("Naruto Shippūden") == {"naruto", "shippuden"}
+    assert is_confident_match("Naruto Shippūden", "Naruto Shippuden Season 1")
+    assert is_confident_match("Naruto Shippūden", "Naruto Shippuden Hindi Dubbed")
+
+    assert clean_title("Watch Online Solo Leveling Hindi Season 1 Episode 1 in Hindi - Anime Dekho") == (
+        "Solo Leveling Hindi Season 1 Episode 1 in Hindi"
+    )
+    assert clean_title("Watch Naruto Shippūden 1x1 in Hindi | AnimeDekho") == (
+        "Naruto Shippūden 1x1 in Hindi"
+    )
+    assert clean_title("Download Dandadan Episode 1 - Anime Dekho") == "Dandadan Episode 1"
+
+
+def test_issue38_parser_prefers_dgt_snapshot_title():
+    import json
+    from api.parser import parse_series_detail, parse_episode_page, parse_movie_page
+
+    snap_series = json.dumps({"title": "Naruto Shippūden", "series": 4959})
+    series_html = f"""
+    <html>
+      <head><title>Naruto Shippuden Episodes Hindi Dubbed - Anime Dekho</title></head>
+      <body><div id="dgt-title" data-snapshot='{snap_series}'></div></body>
+    </html>
+    """
+    series = parse_series_detail(series_html, "aruto-hippuden")
+    assert series.title == "Naruto Shippūden"
+
+    snap_ep = json.dumps({"title": "Solo Leveling", "pid": 4198, "eid": 45054})
+    ep_html = f"""
+    <html>
+      <head><title>Watch Online Solo Leveling Hindi Season 1 Episode 1 in Hindi - Anime Dekho</title></head>
+      <body><div id="dgt-watch" data-snapshot='{snap_ep}'></div></body>
+    </html>
+    """
+    ep = parse_episode_page(ep_html, "solo-leveling-hindi-1x1")
+    assert ep.title == "Solo Leveling"
+
+    snap_mov = json.dumps({"title": "Suzume", "pid": 9001})
+    mov_html = f"""
+    <html>
+      <head><title>Watch Online Suzume in Hindi - Anime Dekho</title></head>
+      <body><div id="dgt-title" data-snapshot='{snap_mov}'></div></body>
+    </html>
+    """
+    mov = parse_movie_page(mov_html, "suzume-hindi")
+    assert mov.title == "Suzume"
+
+
+@pytest.mark.anyio
+async def test_issue38_multisource_strips_seo_titles_and_diacritics():
+    import sys
+    from extractors.multisource import MultiSourceManager
+
+    mgr = MultiSourceManager()
+    seen_queries: list[str] = []
+
+    async def fake_resolve_one(name, extractor, search_title, season, episode, quality_pref, want_norm):
+        seen_queries.append(search_title)
+        return None, f"{name}: miss", "skip"
+
+    fake_sc = SimpleNamespace(
+        get_default_source=AsyncMock(return_value="AnimeDekho"),
+        _key=lambda s: (s or "").strip().lower(),
+        is_source=lambda a, b: (a or "").strip().lower() == (b or "").strip().lower(),
+    )
+    mgr.sources = [("FakeSrc", object())]
+    with (
+        patch.object(mgr, "_resolve_one_source", side_effect=fake_resolve_one),
+        patch("extractors.reliability.is_source_benched", return_value=False),
+        patch.dict(sys.modules, {"bot.source_config": fake_sc}),
+    ):
+        await mgr.resolve_episode_stream(
+            "Watch Online Solo Leveling Hindi Season 1 Episode 1 in Hindi", 1, 1, "480p",
+            series_slug="solo-leveling-hindi",
+        )
+        await mgr.resolve_episode_stream(
+            "Watch Online Naruto Shippūden 1x1 in Hindi", 1, 1, "480p",
+            series_slug="naruto-shippuden",
+        )
+
+    assert seen_queries == ["Solo Leveling", "Naruto Shippuden"]
+
+
+@pytest.mark.anyio
+async def test_issue38_animedekho_registry_prevents_obfuscated_slug_title():
+    import sys
+    from api.client import AnimeDekhoAPI
+    from api.models import SearchResult
+    from extractors.multisource import multi_source_manager
+
+    api = AnimeDekhoAPI()
+    slug = "aruto-hippuden-test"
+    multi_source_manager._slug_registry.pop(slug, None)
+
+    api._register_animedekho_results([
+        SearchResult(
+            title="Naruto Shippūden",
+            slug=slug,
+            url=f"https://animedekho.tv/series/{slug}/",
+            content_type="series",
+            poster="https://cdn.example/naruto.jpg",
+            source="AnimeDekho",
+        )
+    ])
+    fake_slug_store = SimpleNamespace(resolve_slug=lambda s: s)
+    try:
+        with (
+            patch.dict(sys.modules, {"bot.slug_store": fake_slug_store}),
+            patch("utils.anilist.get_anilist_metadata", AsyncMock(return_value=None)),
+        ):
+            fb = await multi_source_manager.get_fallback_series(slug)
+        assert fb.title == "Naruto Shippūden"
+        assert fb.poster == "https://cdn.example/naruto.jpg"
+        assert fb.source == "AnimeDekho"
+    finally:
+        multi_source_manager._slug_registry.pop(slug, None)
+
+
+def test_issue39_health_probe_and_downloader_send_accept_language():
+    from pathlib import Path
+    from extractors.health_probe import _PROBE_HEADERS
+
+    assert _PROBE_HEADERS.get("Accept-Language")
+    dl_src = Path("bot/downloader.py").read_text(encoding="utf-8")
+    assert '"--header", "Accept-Language: en-US,en;q=0.9"' in dl_src
+    assert '"Accept-Language: en-US,en;q=0.9\\r\\n"' in dl_src
+
+
+@pytest.mark.anyio
+async def test_issue39_dgt_watch_sends_referer_and_origin():
+    from api.client import AnimeDekhoAPI
+
+    api = AnimeDekhoAPI()
+    captured: list[dict] = []
+
+    async def fake_post(url, data=None, headers=None, **kwargs):
+        captured.append({"url": url, "headers": headers or {}})
+        return json.dumps({"gated": False, "sources": [{"id": 1, "server": "Vid", "embed": "https://ravok.buzz/v/1"}]})
+
+    with patch("api.client.http_client.post", side_effect=fake_post):
+        out = await api._fetch_watch_data(
+            4959, 35182, referer="https://animedekho.tv/episode/naruto-shippuden-1x1/"
+        )
+
+    assert out["sources"]
+    assert captured
+    hdrs = captured[0]["headers"]
+    assert hdrs["Referer"] == "https://animedekho.tv/episode/naruto-shippuden-1x1/"
+    assert hdrs["Origin"] == "https://animedekho.tv"
+    assert "application/json" in hdrs["Accept"]
+
+
+def test_issue39_rareanimes_sibling_blocks_prefer_hindi_hubcloud():
+    from extractors.rareanimes import rareanimes
+
+    post_html = """
+    <div class="entry-content">
+      <p>Episode 01 – Homecoming</p>
+      <p>Tamil – [ <a href="https://animetoonhindi.com/zipper/?url=ta_hc">HubCloud</a> ]</p>
+      <p>Hindi Uncut – [ <a href="https://animetoonhindi.com/zipper/?url=hi_dl">DLBeta</a> ]
+         [ <a href="https://animetoonhindi.com/zipper/?url=hi_hc">HubCloud</a> ]
+         [ <a href="https://animetoonhindi.com/zipper/?url=hi_wn">WatchNow</a> ]</p>
+      <p>Episode 02 – Next</p>
+      <p>Hindi Uncut – [ <a href="https://animetoonhindi.com/zipper/?url=ep2_hc">HubCloud</a> ]</p>
+    </div>
+    """
+    fake_scraper = MagicMock()
+    fake_scraper.get = MagicMock(return_value=SimpleNamespace(status_code=200, text=post_html))
+
+    with (
+        patch("extractors.rareanimes._get_scraper", return_value=fake_scraper),
+        patch.object(rareanimes, "_sync_search", return_value=[{
+            "title": "Naruto Shippuden Season 01 – Episodes Hindi Dubbed Download HD",
+            "url": "https://www.rareanimes.foo/naruto-shippuden-season-01/",
+            "poster": "",
+        }]),
+        patch("extractors.reliability.is_available", return_value=True),
+    ):
+        res = rareanimes._sync_resolve("Naruto Shippuden", 1, 1, "480p")
+
+    assert res is not None
+    assert res["url"].endswith("url=hi_hc")
+    assert res["servers_found"] == 4
+    assert all("ep2_hc" not in u for u in [res["url"], *res["alternates"]])
+
+
+def test_issue39_toonworld4all_multi_encode_collects_hubcloud_alternates():
+    from extractors.toonworld4all import toonworld4all
+
+    post_html = '<div class="entry-content"><a href="https://archive.toonworld4all.me/episode/demon-slayer-1x1">Episode 1</a></div>'
+    arch_props = {
+        "data": {
+            "data": {
+                "encodes": [
+                    {
+                        "resolution": "1080p",
+                        "readable": {"size": "300 MB"},
+                        "files": [{"host": "FilePress", "link": "/redirect/fp1"}],
+                    },
+                    {
+                        "resolution": "1080p",
+                        "readable": {"size": "350 MB"},
+                        "files": [{"host": "HubCloud", "link": "/redirect/hc1"}],
+                    },
+                    {
+                        "resolution": "1080p",
+                        "readable": {"size": "360 MB"},
+                        "files": [{"host": "HubCloud", "link": "/redirect/hc2"}],
+                    },
+                ]
+            }
+        }
+    }
+    arch_html = f"<script>window.__PROPS__ = {json.dumps(arch_props)};</script>"
+    red_hc1 = f'<script>window.__PROPS__ = {json.dumps({"link": {"domain": "https://hubcloud.mov/video/", "hidden": "aaa"}})};</script>'
+    red_hc2 = f'<script>window.__PROPS__ = {json.dumps({"link": {"domain": "https://hubcloud.mov/video/", "hidden": "bbb"}})};</script>'
+    red_fp1 = f'<script>window.__PROPS__ = {json.dumps({"destination": "https://new6.filepress.lat/file/xyz"})};</script>'
+
+    def fake_get(url, **kwargs):
+        if "/episode/demon-slayer-1x1" in url:
+            return SimpleNamespace(status_code=200, url=url, text=arch_html)
+        if url.endswith("/redirect/hc1"):
+            return SimpleNamespace(status_code=200, url=url, text=red_hc1)
+        if url.endswith("/redirect/hc2"):
+            return SimpleNamespace(status_code=200, url=url, text=red_hc2)
+        if url.endswith("/redirect/fp1"):
+            return SimpleNamespace(status_code=200, url=url, text=red_fp1)
+        return SimpleNamespace(status_code=200, url=url, text=post_html)
+
+    fake_scraper = MagicMock()
+    fake_scraper.get = MagicMock(side_effect=fake_get)
+    with (
+        patch("extractors.toonworld4all._get_scraper", return_value=fake_scraper),
+        patch.object(toonworld4all, "_sync_search", return_value=[{
+            "title": "Demon Slayer Season 1",
+            "url": "https://toonworld4all.me/demon-slayer-season-1/",
+            "poster": "",
+        }]),
+    ):
+        res = toonworld4all._sync_resolve("Demon Slayer", 1, 1, "1080p")
+
+    assert res is not None
+    assert res["url"] == "https://hubcloud.mov/drive/aaa"
+    assert "https://hubcloud.mov/drive/bbb" in res["alternates"]
+
+
+@pytest.mark.anyio
+async def test_issue39_multisource_promotes_exact_hls_variant_and_skips_mismatch():
+    from api.models import Quality
+    from extractors.multisource import MultiSourceManager
+
+    mgr = MultiSourceManager()
+    fake_ext = MagicMock()
+    fake_ext.resolve_episode = AsyncMock(return_value={
+        "url": "https://argon.razorshell.space/embed/abc",
+        "quality": "Unknown",
+        "source": "TOONo",
+        "alternates": [],
+    })
+    resolved_payload = {
+        "url": "https://cdn.example/master.m3u8",
+        "type": "m3u8",
+        "referer": "https://argon.razorshell.space/",
+        "qualities": [
+            Quality(resolution="720p", url="https://cdn.example/720p.m3u8", label="720p"),
+            Quality(resolution="360p", url="https://cdn.example/360p.m3u8", label="360p"),
+        ],
+    }
+
+    with (
+        patch("extractors.multisource.resolve_player_url", AsyncMock(return_value=resolved_payload)),
+        patch("extractors.multisource.is_player_url", return_value=True),
+        patch("extractors.multisource.is_valid_media_destination", return_value=True),
+        patch("extractors.reliability.is_available", return_value=True),
+    ):
+        entry_720, _, kind_720 = await mgr._resolve_one_source(
+            "TOONo", fake_ext, "Naruto Shippuden", 1, 1, "720p", "720p"
+        )
+        entry_480, diag_480, kind_480 = await mgr._resolve_one_source(
+            "TOONo", fake_ext, "Naruto Shippuden", 1, 1, "480p", "480p"
+        )
+
+    assert kind_720 == "exact"
+    assert entry_720["url"] == "https://cdn.example/720p.m3u8"
+    assert entry_720["quality"] == "720p"
+    assert entry_480 is None
+    assert kind_480 == "skip"
+    assert "720p" in diag_480
+
+
+
+

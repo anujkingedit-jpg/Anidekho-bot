@@ -1,128 +1,149 @@
 <div align="center">
-  <img src="assets/banner.png" alt="AnimeDekho — Telegram anime automation engine" width="100%">
+  <img src="assets/banner.png" alt="AnimeDekho Bot — Automated Telegram anime publishing engine" width="100%">
 
   <br>
 
-  # ANIMEDEKHO BOT
+  # ⛩️ AnimeDekho Bot
 
-  **Automated anime publishing for Telegram.**
+  **Automated anime publishing &amp; multi-source delivery engine for Telegram.**
   <br>
-  Discover releases, resolve multiple sources, deliver every quality, and keep channel libraries beautifully organized.
+  Discover releases across 10 providers, unlock cloud &amp; HLS streams, extract ZIP-wrapped MKVs, generate branded 1280×720 cards, and keep channel libraries organized in one place.
 
   <p>
-    <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.10%E2%80%933.12%20%2B-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-    <a href="https://github.com/TgbotWorld/animedekho-bot"><img src="https://img.shields.io/badge/WZGram-MTProto-26A5E4?style=flat-square&logo=telegram&logoColor=white" alt="WZGram"></a>
-    <a href="https://mongodb.com"><img src="https://img.shields.io/badge/MongoDB-Motor-47A248?style=flat-square&logo=mongodb&logoColor=white" alt="MongoDB"></a>
-    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-82b966?style=flat-square" alt="MIT License"></a>
-    <a href="https://github.com/TgbotWorld/animedekho-bot/stargazers"><img src="https://img.shields.io/github/stars/TgbotWorld/animedekho-bot?style=flat-square&color=b48be8" alt="GitHub stars"></a>
+    <a href="https://python.org"><img src="https://img.shields.io/badge/Python-3.10%E2%80%933.12-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.10-3.12"></a>
+    <a href="https://github.com/TgbotWorld/animedekho-bot"><img src="https://img.shields.io/badge/WZGram-MTProto-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="WZGram MTProto"></a>
+    <a href="https://mongodb.com"><img src="https://img.shields.io/badge/MongoDB-Motor-47A248?style=for-the-badge&logo=mongodb&logoColor=white" alt="MongoDB Motor"></a>
+    <a href="https://github.com/TgbotWorld/animedekho-bot/pkgs/container/animedekho-bot"><img src="https://img.shields.io/badge/Docker-GHCR-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker GHCR"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-7EE787?style=for-the-badge" alt="MIT License"></a>
   </p>
 
   <p>
-    <a href="#quick-start"><b>Quick start</b></a> ·
-    <a href="#thumbnail-studio"><b>Thumbnail studio</b></a> ·
+    <a href="https://github.com/TgbotWorld/animedekho-bot/stargazers"><img src="https://img.shields.io/github/stars/TgbotWorld/animedekho-bot?style=flat-square&color=b48be8" alt="GitHub Stars"></a>
+    <a href="https://github.com/TgbotWorld/animedekho-bot/network/members"><img src="https://img.shields.io/github/forks/TgbotWorld/animedekho-bot?style=flat-square&color=58a6ff" alt="GitHub Forks"></a>
+    <a href="https://github.com/TgbotWorld/animedekho-bot/issues"><img src="https://img.shields.io/github/issues/TgbotWorld/animedekho-bot?style=flat-square&color=f78166" alt="GitHub Issues"></a>
+    <a href="https://github.com/TgbotWorld/animedekho-bot/actions"><img src="https://img.shields.io/github/actions/workflow/status/TgbotWorld/animedekho-bot/docker-publish.yml?style=flat-square&label=GHCR%20Build" alt="GHCR Build"></a>
+  </p>
+
+  <p>
+    <a href="#features"><b>Features</b></a> ·
+    <a href="#sources--resolvers"><b>Sources</b></a> ·
+    <a href="#thumbnail-studio"><b>Thumbnail Studio</b></a> ·
+    <a href="#quick-start"><b>Quick Start</b></a> ·
     <a href="#configuration"><b>Configuration</b></a> ·
     <a href="#commands"><b>Commands</b></a> ·
-    <a href="#architecture"><b>Architecture</b></a> ·
-    <a href="#verification"><b>Verification</b></a>
+    <a href="#architecture"><b>Architecture</b></a>
   </p>
 </div>
 
----
+<img src="assets/divider.png" width="100%" alt="">
 
-## A complete anime channel engine
+## Features
 
-AnimeDekho turns a Telegram channel into an automated **streaming and archival platform**. It monitors releases, finds healthy sources, downloads and delivers media, enriches posts with metadata, and maintains a single up-to-date album for each title.
+AnimeDekho Bot turns a Telegram channel into a fully automated **anime streaming and archival platform**. It tracks airing titles, resolves healthy streams across 10 sources with live domain rotation, downloads and verifies media, builds branded album cards, and delivers uploads through your main bot or a swarm of quality-routed worker bots.
 
-| Capability | Included |
+| Area | What you get |
 |---|---|
-| **Release automation** | Anime monitoring, search, airing schedules, notifications and channel albums |
-| **Multi-source resolution** | Ten providers, runtime source selection, failover, health probes and retry budgets |
-| **Media pipeline** | HLS/DASH and direct downloads, multi-audio preservation, remuxing and ZIP/MKV extraction |
-| **Presentation** | AniList/TMDB metadata, branded 1280×720 cards and Telegram-safe video previews |
-| **Delivery at scale** | WZGram/Pyrogram MTProto, large uploads, worker bots and quality-based routing |
-| **Operations** | Docker Compose, MongoDB indexes, diagnostics, logs, AI administration and HTTP proxying |
+| **Multi-source engine** | 10 providers with runtime source switching (`/source`), live domain rotation, mirror failover, health probes, and automatic benching |
+| **Modern resolver stack** | Direct JSON APIs (`DeadBase`, `DGT v1`), `greenmotors` pure-HTTP decoding, HubCloud `TBOX` worker ZIP resolution, `animetoonhindi/zipper` multi-step bypass, pure-Python `JuicyCodes` HLS decryption, and Playwright/Xvfb gate unlock |
+| **Media pipeline** | `N_m3u8DL-RE`, `aria2c`, and `FFmpeg` with multi-audio preservation, automatic ZIP-wrapped MKV extraction (`_maybe_unzip_download`), duration probing, and real-time job cancellation |
+| **Channel library** | Single master album per series updated in place, dedicated per-series channel mapping, airing schedules, release monitoring, and optional `/linkgate` protection |
+| **Unified `/connect` hub** | Interactive Telegram control center to wire dump/ForceSub/LinkGate channels, worker bots, userbot sessions, external APIs, proxy, and default source without editing files |
+| **Rich UI &amp; branding** | WZGram native rich-message cards (with automatic HTML fallback for legacy Pyrogram), modern-only layouts, AniList/TMDB posters, and 1280×720 Aurora editorial thumbnails |
+| **Scale &amp; ops** | Child worker bots with per-tier quality routing, optional MTProto proxy, Cloudflare Bypass API client, AI admin assistant, live logs, error diagnostics, and Docker Compose/GHCR auto-restart |
 
-### Native rich-message interface
+> **Why it stays reliable in production**
+> - **Exact quality delivery** — requests for `480p`, `720p`, `1080p`, or `4K` stay isolated instead of silently substituting the wrong resolution. (On `4KHDHub`, high-bitrate `1080p` releases up to 2000 MB serve as the dedicated 4K tier and are labeled `4K` when `4K` is requested.)
+> - **Healthy mirrors first** — bounded probes check real headers/bytes, skip DMCA decoys and HTML landing pages, cool down dead hosts, and try backup mirrors automatically.
+> - **Zero clutter** — one master post per title updates in place; completed seasons can optionally trigger an `/endsticker` celebration.
+> - **Cancellable jobs** — every single download and batch job exposes a live `🛑 Cancel` button scoped to the requester (or owner/admin).
 
-WZGram 3.1.7+ presents welcome, browsing, title details and quality selection with native headings, lists, collapsible details, checkbox summaries, footers and embedded posters. Standard HTML messages and photo captions are used automatically when rich messages are unavailable, preserving compatibility with legacy Pyrogram deployments.
+<img src="assets/divider.png" width="100%" alt="">
 
-The existing inline buttons, callback data, navigation and download workflows remain unchanged, and no additional configuration is required.
+## Sources &amp; Resolvers
 
-### Why it works well in production
+The bot automatically discovers live origins at runtime ([`extractors/domains.py`](extractors/domains.py)), rejects parked/squatted mirrors, and remembers dead hosts via cooldown windows ([`extractors/reliability.py`](extractors/reliability.py)). You can override any origin via `<SOURCE>_BASE_URL` in `.env` or change the active default provider live with `/source <name>`.
 
-- **Healthy links first** — bounded probes, host cooldowns, alternate mirrors and fresh-link retries avoid dead downloads.
-- **Exact quality selection** — request 480p, 720p, 1080p or 4K without silently substituting an arbitrary resolution.
-- **Library without clutter** — one master post per anime updates in place instead of creating duplicate albums.
-- **Your identity everywhere** — set a channel handle and PNG logo once; generated cards reuse them automatically.
-- **Recoverable failures** — stage-specific errors and bounded retries make operational problems visible and actionable.
+| Provider | Tier / Specialty | Resolution Chain | Notes |
+|---|---|---|---|
+| **4KHDHub** *(default)* | High-bitrate multi-audio `1080p` / `4K`-tier | `4khdhub.lol` → `greenmotors` pure-HTTP decode → `HubDrive` unpack → `HubCloud` → R2 / Pixeldrain / **TBOX** (`/drive/zd/`) | Prefers `H.264` → `H.265` → `AV1` (≤ 2000 MB). Labeled `4K` when `4K` is requested. ZIP-wrapped MKVs extract automatically. |
+| **AnimeDekho** | Official catalog &amp; DGT REST API | `/wp-json/dgt/v1/suggest` &amp; `/episodes` + `.dgt-card` parser (`/browse/`, `/series/`, `/movie/`) → `/watch` | `/watch` ad-gate unlocks automatically via Playwright + Xvfb when `DGT_GATE_BROWSER` is enabled. |
+| **DeadToons** | Hindi &amp; multi-audio series/movies | `api.deadbase.host/api/v1/public/posts` JSON API → `/anime/{slug}/season/{s}/episode/{e}` → mirror unlock | Prioritizes `720p x265 10bit` when `720p` is requested; skips Telegram bot links. |
+| **AnimeDubHindi** | Multi-audio direct files &amp; DDL | `animedubhindi.link` → `new.adhlinks.com/episode/...` → `HubCloud` / `FilePress` (`fpgo.xyz`) / `re.php` | Strict title &amp; season overlap matching. |
+| **ToonWorld4All** | Hindi/multi-audio archive releases | `toonworld4all.me` → `archive.toonworld4all.me` (`window.__PROPS__`) → redirect unpack | Ranks `HubCloud` → `GDFlix` → `FilePress` → `MEGA`. |
+| **RareAnimes** | Hindi dubbed series &amp; movies | `rareanimes.foo` → `animetoonhindi.com/zipper/` multi-step `#goBtn` bypass → `HubCloud` | Collects all mirrors per episode for automatic failover. |
+| **TOONo** | Hindi/Tamil/Telugu streaming | `toono.app` → `?trembed=` → `argon.razorshell.space` → pure-Python **JuicyCodes** decoder | Resolves direct HLS master playlists (`1080p` / `720p` / `360p`). |
+| **ToonFlix** | 4K-tier &amp; fast GDrive proxy | `toonflix.in` → entity-normalized `drive.toonflix.in` → `go.php` token → `workers.dev` proxy | Reserved for `4K` requests by default. |
+| **AnimeDrive** | 4K-tier &amp; HubCloud mirrors | `animedrive.in` → `link.animedrive.in` → `/dl/` decode → `HubCloud` | `link.animedrive.in` is Cloudflare-gated; configure `CF_BYPASS_API_KEY` to clear challenges. |
+| **ToonAnime** | Multi-audio fallback mirrors | `toonanime.*` | Known mirrors are currently parked/offline and auto-benched until live again. |
 
----
+> **Manual URL resolution:** Owners can test or extract direct links from any supported site or shortener directly in chat with `/bypass <url>`.
 
-## Thumbnail studio
+<img src="assets/divider.png" width="100%" alt="">
 
-### Aurora editorial design
+## Thumbnail Studio
 
-The new card uses an ambient full-canvas backdrop, a **floating rounded poster**, solid high-contrast typography, inline episode metadata, a three-line synopsis and one restrained mint-accented action. It removes the old stacked glass panels and visual clutter while keeping artwork and titles readable on mobile.
+### Aurora Editorial Cards
+
+Every series album receives a **1280×720** branded hero card featuring an ambient blurred backdrop, floating rounded poster artwork, bold responsive Montserrat typography, inline season/episode/audio metadata, a concise synopsis, and a single mint-accented action—plus a separate **320×180** Telegram-safe video preview thumbnail.
 
 <div align="center">
-  <img src="assets/thumb_showcase_redesign.jpg" alt="Aurora anime thumbnail with floating rounded cover artwork and mint accents" width="90%">
-  <p><sub>1280×720 album card · source-proportional portrait artwork · custom handle and logo</sub></p>
+  <img src="assets/thumb_showcase_redesign.jpg" alt="Aurora editorial anime thumbnail card (1280x720)" width="90%">
+  <p><sub>1280×720 album card · proportional portrait artwork · customizable channel handle &amp; logo</sub></p>
 </div>
 
-| Element | Design behavior |
+| Element | Behavior |
 |---|---|
-| **Artwork** | Portraits are contained without cropping away the top or bottom; landscape art fills the card |
-| **Background** | Softly blurred source art, dark editorial scrim, subtle grain and a quiet mint glow |
-| **Typography** | Bold Montserrat title, responsive wrapping, clear hierarchy and mobile-safe contrast |
-| **Metadata** | Season, episode count and audio appear as clean inline information—not boxed panels |
-| **Brand lockup** | Uploaded logo or generated monogram, channel name and matching watermark |
-| **Exports** | Detailed 1280×720 JPEG album card plus a separate 320×180 Telegram video preview |
-
-Legacy template names (`modern`, `cinematic`, `movie_gold`, `neon_cyber`, `minimal`) still resolve to `streaming`, so existing configurations continue to work.
-
-#### Make it yours
+| **Artwork** | Portrait posters stay uncropped with clean rounded corners; landscape art fills the canvas |
+| **Backdrop** | Softly blurred source art, dark editorial scrim, subtle grain, and restrained mint glow |
+| **Typography** | Bold Montserrat title with automatic wrapping and mobile-safe contrast |
+| **Metadata** | Season, episode count, and audio tags rendered inline without boxed clutter |
+| **Brand lockup** | Custom uploaded PNG/JPG logo (or generated monogram), channel handle, and watermark |
+| **Exports** | 1280×720 JPEG album card + separate 320×180 video preview thumbnail |
 
 ```text
-/thumbuser @YourChannel     Set the handle used in the lockup and watermark
-/thumbuser clear            Return to the bot username
-/thumblogo                  Reply to a PNG/JPG to install your logo
-/thumblogo clear            Return to the generated monogram
+/thumbuser @YourChannel    Set the handle shown on generated cards and watermarks
+/thumbuser clear           Revert to the bot username
+/thumblogo                 Reply to a PNG/JPG image to install your logo
+/thumblogo clear           Revert to the generated monogram
 ```
 
-`/setthumb` and `/delthumb` manage user-supplied upload thumbnails separately. Portrait uploads receive a clean ambient backdrop and rounded borders; they are not replaced by generated title cards. Automatically generated cards can be disabled with `AUTO_THUMB=off`.
+User upload thumbnails are managed separately via `/setthumb`, `/viewthumb`, and `/delthumb`. Set `AUTO_THUMB=off` in `.env` to disable auto-generated title cards.
 
----
+<img src="assets/divider.png" width="100%" alt="">
 
-## Quick start
+## Quick Start
 
-### Docker Compose — recommended
+### 1. Docker Compose *(Recommended)*
 
-**Prerequisites:** Docker with the Compose plugin, Telegram API credentials, a bot token and either MongoDB Atlas or the optional local MongoDB profile.
+**Prerequisites:** Docker with the Compose plugin, Telegram `API_ID` / `API_HASH` / `BOT_TOKEN`, and either MongoDB Atlas or the bundled local MongoDB profile.
 
 ```bash
 git clone https://github.com/TgbotWorld/animedekho-bot.git
 cd animedekho-bot
 cp .env.example .env
-# Edit .env and fill in the required values below.
+# Fill in your required credentials in .env
 docker compose up -d --build
 ```
 
-The Compose stack includes the bot and VidStream API sidecar. Prebuilt images are published to GitHub Container Registry (`ghcr.io/tgbotnet/anidekho-bot:latest` and `ghcr.io/tgbotnet/anidekho-bot-vidstream-api:latest`) with `restart: always` so containers start automatically on server reboot. FFmpeg and N_m3u8DL-RE are installed in the bot image. Host networking keeps Telegram, the sidecar and local MongoDB reachable.
+The Compose stack launches both the **bot** (`FFmpeg`, `N_m3u8DL-RE`, `Playwright Chromium`, and `Xvfb` preinstalled) and the **VidStream API sidecar** on `127.0.0.1:4030` with `restart: always` and `network_mode: host`.
 
-To use the prebuilt GHCR images instead of building locally:
+**Use prebuilt GHCR images (no local build):**
 
 ```bash
 docker compose pull
 docker compose up -d
 ```
 
-For a local Docker MongoDB instance:
+- Bot image: `ghcr.io/tgbotworld/animedekho-bot:latest`
+- Sidecar image: `ghcr.io/tgbotworld/animedekho-bot-vidstream-api:latest`
+
+**Include local MongoDB 7:**
 
 ```bash
 docker compose --profile mongo up -d --build
 ```
 
-Follow startup and credential-free proxy status:
+**Watch logs:**
 
 ```bash
 docker compose logs -f bot
@@ -138,15 +159,15 @@ cd animedekho-bot
 bash setup.sh
 ```
 
-The installer configures Docker, asks for credentials and proxy settings interactively, writes `.env`, builds the images and starts the services.
+Installs Docker, prompts interactively for Telegram/MongoDB/proxy settings, writes `.env`, builds the images, and starts all services.
 
 </details>
 
 <details>
-<summary><b>Bare-metal Linux, macOS or Windows</b></summary>
+<summary><b>Bare-metal Linux, macOS, or Windows</b></summary>
 <br>
 
-Install Python 3.10–3.12, FFmpeg, MongoDB and optionally N_m3u8DL-RE. Then:
+Install **Python 3.10–3.12**, **FFmpeg**, **MongoDB**, and optionally **N_m3u8DL-RE**. Then:
 
 ```bash
 git clone https://github.com/TgbotWorld/animedekho-bot.git
@@ -155,209 +176,228 @@ python3 -m venv venv
 source venv/bin/activate          # Windows: venv\Scripts\activate
 python -m pip install --upgrade pip
 pip install -r requirements.txt
-cp .env.example .env               # Edit it with your credentials
+cp .env.example .env              # Edit with your credentials
 python main.py
 ```
 
-Playwright-based gate unlocking also requires its Chromium browser and a display/Xvfb on headless Linux hosts.
+For automatic Playwright DGT gate unlocking on headless Linux:
+
+```bash
+python -m playwright install --with-deps chromium
+xvfb-run -a --server-args='-screen 0 1366x768x24' python main.py
+```
 
 </details>
 
 <details>
-<summary><b>Railway</b></summary>
+<summary><b>Railway &amp; PaaS deployment</b></summary>
 <br>
 
-`railway.json` uses the Dockerfile builder and automatic restart policy. Import the repository, set values from `.env.example`, attach MongoDB if needed and deploy. A `Procfile` is also supplied for worker-style hosting.
+[`railway.json`](railway.json) builds from [`Dockerfile`](Dockerfile) with `ON_FAILURE` restarts (max 10 retries). Import the repo into Railway, set your `.env` variables, attach MongoDB if needed, and deploy. A [`Procfile`](Procfile) is also included for worker-style hosts.
 
 </details>
 
----
+<img src="assets/divider.png" width="100%" alt="">
 
 ## Configuration
 
-Copy `.env.example` to `.env`. Environment variables are preferred; direct values in `config.py` remain supported for existing deployments.
+Copy [`.env.example`](.env.example) to `.env` and fill in the required keys. Environment variables take precedence over legacy `config.py` values.
 
 ### Required
 
-| Variable | Purpose |
+| Variable | Description |
 |---|---|
-| `API_ID` / `API_HASH` | Telegram application credentials from [my.telegram.org](https://my.telegram.org) |
+| `API_ID` / `API_HASH` | Telegram API credentials from [my.telegram.org](https://my.telegram.org) |
 | `BOT_TOKEN` | Main bot token from [@BotFather](https://t.me/BotFather) |
-| `OWNER_ID` | Telegram user ID with owner access |
-| `MAIN_CHANNEL` | Main library channel ID, normally beginning with `-100` |
-| `MONGO_URI` | MongoDB Atlas or local connection string |
+| `OWNER_ID` | Telegram numeric user ID of the bot owner |
+| `MAIN_CHANNEL` | Main library channel ID (e.g. `-1001234567890`) |
+| `MONGO_URI` | MongoDB Atlas or local connection URI |
 
-### Frequently used options
+### Optional — Core &amp; Branding
 
-| Variable | Default | Purpose |
-|---|---:|---|
+| Variable | Default | Description |
+|---|---|---|
 | `DATABASE_NAME` | `animedekho_bot` | MongoDB database name |
-| `ADMINS` | — | Additional administrator IDs, space-separated |
-| `LOG_CHANNEL` / `DUMP_CHANNEL` | `0` | Log destination and media dump channel |
-| `ONGOING_CHANNEL` | `0` | New-release notification channel |
-| `FSUB_CHANNEL` | main channel | Force-subscribe destination |
-| `DEFAULT_SOURCE` | `4KHDHub` | Initial source before the database setting is changed |
-| `TMDB_API_KEY` | — | High-resolution TMDB poster lookup |
-| `AUTO_THUMB` | `on` | Generate branded album cards |
-| `THUMB_TEMPLATE` | `streaming` | Current template; legacy names remain compatible |
-| `THUMB_BRAND_USERNAME` | bot username | Default brand handle |
-| `THUMB_BRAND_LOGO` | — | Optional local logo path |
-| `AUTO_SEARCH` | `on` | Search when users type an anime title |
-| `AUTO_SCHEDULE_POST` | `off` | Post the daily schedule at midnight IST |
-| `START_PIC` / `START_MSG` | — | Custom `/start` artwork and HTML welcome text |
-| `FSUB_PIC` / `FSUB_MSG` | — | Custom ForceSub artwork and HTML text |
-| `AI_API_KEY` / `AI_BASE_URL` | — / OpenAI | OpenAI-compatible admin assistant |
-| `AI_MODEL` / `AI_ENABLED` | `gpt-4o` / `true` | AI model and feature switch |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `ADMINS` | — | Additional space-separated admin user IDs |
+| `LOG_CHANNEL` / `DUMP_CHANNEL` | `0` | Log destination and file dump storage channel |
+| `ONGOING_CHANNEL` | `0` | Ongoing release notification channel |
+| `FSUB_CHANNEL` / `FSUB_MOD` | `MAIN_CHANNEL` / `on` | Force-subscribe channel and expiring-link mode |
+| `DEFAULT_SOURCE` | `4KHDHub` | Initial default provider before `/source` overrides it in MongoDB |
+| `AUTO_SEARCH` / `AUTO_THUMB` | `on` / `on` | Plain-text anime search and automatic card generation |
+| `AUTO_SCHEDULE_POST` | `off` | Post the daily airing schedule automatically at midnight IST |
+| `AUTO_DELETE_TIME` | `600` | Auto-delete delay (seconds) for user-delivered files |
+| `START_PIC` / `FSUB_PIC` | — | Custom `/start` and ForceSub artwork URLs |
+| `DEFAULT_ANIME_THUMB` / `DEFAULT_MOVIE_THUMB` | Unsplash defaults | Fallback artwork URLs |
+| `AI_API_KEY` / `AI_BASE_URL` / `AI_MODEL` | — / OpenAI / `gpt-4o` | OpenAI-compatible `/ai` assistant settings (`AI_ENABLED=true`) |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`, or `ERROR` |
 
-See `.env.example` for the complete annotated template, including channel links, default posters, Premium emoji IDs and gate-browser tuning.
+### Optional — Proxy, Cloudflare Bypass &amp; Gate Browser
 
-### Optional authenticated HTTP proxy
-
-Add an authenticated or unauthenticated HTTP(S) proxy to `.env` without quotes:
+| Variable | Default | Description |
+|---|---|---|
+| `MTPROTO_PROXY` | — | **Telegram MTProto connection only** (HTTP, SOCKS5, or `https://t.me/proxy?...`). All scrapers and media downloads go direct. |
+| `CF_BYPASS_URL` | `https://cf-bypass.go.altare.global` | Cloudflare Bypass API base URL (replaces `cloudscraper`) |
+| `CF_BYPASS_API_KEY` | — | API key sent as `X-Api-Key` for challenged sites (e.g. `link.animedrive.in`) |
+| `DGT_GATE_BROWSER` | `auto` | Playwright Chromium gate unlock (`auto`, `on`, or `off`) |
+| `DGT_GATE_WAIT` / `DGT_GATE_TIMEOUT` | `42` / `150` | Gate timer wait (seconds) and hard unlock timeout (seconds) |
 
 ```dotenv
-PROXY_URL=http://username:password@proxy.example.com:8080
-NO_PROXY=localhost,127.0.0.1,::1,mongo,vidstream-api
+# Supported MTPROTO_PROXY formats (Telegram traffic only):
+# MTPROTO_PROXY=http://user:pass@host:port
+# MTPROTO_PROXY=socks5://user:pass@host:port
+# MTPROTO_PROXY=https://t.me/proxy?server=host&port=443&secret=ee...
 ```
 
-Recreate the containers after changing environment values:
+> **Live overrides:** Default source, channels, album mode, worker bots, proxy, and API settings can all be updated interactively from Telegram via `/connect` without rebuilding containers. To pin a specific mirror origin, set `<KEY>_BASE_URL` (e.g. `4KHDHUB_BASE_URL` / `ANIMEDEKHO_BASE_URL` / `DEADTOONS_BASE_URL`) as listed in `.env.example`.
 
-```bash
-docker compose up -d --build --force-recreate bot vidstream-api
-```
-
-The proxy covers scrapers, aiohttp/requests, metadata and AI APIs, Playwright, native Node fetches, direct downloads, aria2c, FFmpeg and N_m3u8DL-RE. `NO_PROXY` accepts comma-separated hosts, domain suffixes and optional ports; local bot-to-sidecar traffic always remains direct.
-
-- Percent-encode reserved credential characters (`@` → `%40`). Never commit `.env`.
-- Startup logs show only a credential-free proxy endpoint.
-- Telegram MTProto and MongoDB’s native protocol are **not** HTTP(S) traffic and do not use this forward proxy.
-
-> **Live settings:** source selection, album mode and worker-quality routing are stored in MongoDB and can be changed without rebuilding containers.
-
----
+<img src="assets/divider.png" width="100%" alt="">
 
 ## Commands
 
-Users see a focused interface; owners get the complete operational toolkit. `/commands` opens the interactive categorized guide inside Telegram.
+Run `/commands` inside Telegram for the interactive categorized menu, or `/connect` for the unified owner setup hub.
 
-| Everyday command | Action |
+### General
+
+| Command | Action |
 |---|---|
-| `/start` | Open the main menu |
+| `/start` | Open the main welcome menu |
 | `/search` | Search anime and movies |
-| `/browser_source` | Browse recent releases by provider |
+| `/autosearch` | Toggle automatic search on plain text messages |
+| `/browser_source` *(aliases: `/browse`, `/browse_source`)* | Browse recent releases by provider |
 | `/schedule` | View airing and upcoming episodes |
-| `/commands` | Open the interactive command catalog |
-| `/help` or `/tutorial` | Usage and network guidance |
+| `/commands` | Open the interactive command guide |
+| `/help` / `/tutorial` | Usage tips and troubleshooting |
 
 <details>
-<summary><b>Administration, library and moderation</b></summary>
+<summary><b>Owner Hub, Channels &amp; Library Management</b></summary>
 <br>
 
 | Command | Purpose |
 |---|---|
-| `/settings` | Interactive settings and live toggles |
-| `/stats` / `/health` | VPS, runtime and service health |
-| `/logs` / `/errors` | Logs and recent download diagnostics |
-| `/users` / `/adduser` / `/removeuser` | User analytics and access management |
-| `/source` | List or change the default provider *(owner)* |
-| `/bypass` | Resolve a source URL manually *(owner)* |
-| `/broadcast` / `/pbroadcast` / `/dbroadcast` | Text, photo and document broadcasts |
-| `/ban` / `/unban` | User moderation |
-| `/fsub` / `/fsub_mod` | ForceSub channel and expiring-link mode |
-| `/setdump` / `/setchannellink` | Storage and public channel links |
-| `/autochannel` / `/createchannel` / `/channels` | Automatic and mapped anime channels |
-| `/mapchannel` | Map a dedicated series channel *(owner)* |
-| `/albummode` / `/refreshalbums` | Album behavior and re-rendering |
-| `/delete` | Remove a series or file |
-| `/poststyle` / `/startstyle` / `/schedstyle` / `/epstyle` | Modern UI style status |
-| `/startpic` | Custom `/start` banner |
+| `/connect` | Unified interactive hub for channels, bots, userbot, APIs, proxy, and sources |
+| `/settings` | Interactive runtime settings and live toggles |
+| `/source` *(alias: `/setsource`)* | View or switch the default search/download source |
+| `/bypass <url>` | Manually resolve any supported page or shortener URL |
+| `/setdump` *(alias: `/dumpchannel`)* | Set the media dump storage channel |
+| `/setchannellink` | Set the public channel invite/link |
+| `/autochannel` / `/createchannel` / `/channels` | Manage automatic and dedicated series channels |
+| `/mapchannel` / `/unmapchannel` | Map or unmap a dedicated channel for a series |
+| `/albummode` / `/refreshalbums` | Switch album behavior and re-render existing posts |
+| `/setaudio` | Configure default audio preference/mapping |
+| `/postsched` | Post the airing schedule on demand |
+| `/automonitor` *(alias: `/monitor`)* | Enable/disable automatic new-episode monitoring |
+| `/delete` | Remove a series or cached file entry |
+| `/linkgate` | Protect album downloads behind a second-channel gate (`request` / `timer` / `link` / `off`) |
+| `/endsticker` | Set a celebratory sticker for completed seasons (`clear` to disable) |
+| `/cancel` | Cancel an active interactive flow or job |
 
 </details>
 
 <details>
-<summary><b>Thumbnails, AI and worker bots</b></summary>
+<summary><b>Users, Moderation, Broadcasts &amp; Diagnostics</b></summary>
 <br>
 
 | Command | Purpose |
 |---|---|
-| `/setthumb` / `/delthumb` | Set or remove a custom upload thumbnail |
-| `/thumbuser` / `/thumblogo` | Set card handle and logo *(owner)* |
-| `/ai` / `/setai` | Use and configure the admin AI assistant |
-| `/addbot` / `/delbot` / `/bots` | Manage child worker bots |
-| `/setbotquality` | Assign worker quality tiers |
-| `/login` / `/logout` / `/userbot` | Manage the optional userbot session |
-| `/automonitor` | Automatic episode monitoring |
+| `/stats` | Runtime, VPS, and database statistics |
+| `/health` *(alias: `/status`)* | Service health check (MongoDB, CF-Bypass, VidStream, runtime) |
+| `/logs` / `/errors` / `/clearerrors` | Inspect recent logs/errors and clear error history |
+| `/users` | View total user analytics |
+| `/adduser` / `/removeuser` / `/approvedusers` *(`/whitelist`)* | Manage allowed users |
+| `/ban` / `/unban` *(`/uban`)* | Moderate users |
+| `/broadcast` / `/pbroadcast` / `/dbroadcast` | Text, photo, and document broadcasts |
+| `/fsub` / `/fsub_mod` / `/dlt_time` | ForceSub channel, expiring-link mode, and auto-delete timer |
+| `/poststyle` / `/startstyle` / `/epstyle` / `/schedstyle` | Check modern card UI status |
+| `/startpic` | Set or clear custom `/start` artwork |
 
 </details>
 
-### Optional gated downloads and season stickers
+<details>
+<summary><b>Thumbnails, AI Assistant, Worker Bots &amp; Userbot</b></summary>
+<br>
 
-`/linkgate` replaces public quality rows with a single **DOWNLOAD** action until a viewer passes a second-channel gate:
+| Command | Purpose |
+|---|---|
+| `/setthumb` / `/viewthumb` / `/delthumb` | Manage custom upload video thumbnails |
+| `/thumbuser` / `/thumblogo` | Customize card brand handle and logo |
+| `/ai` / `/setai` | Query and configure the OpenAI-compatible admin assistant |
+| `/addbot` / `/delbot` / `/bots` | Add, remove, and list child worker bots |
+| `/setbotquality` | Assign quality tiers (`480p`, `720p`, `1080p`, `4k`, `all`) to workers |
+| `/login` / `/logout` / `/userbot` | Manage the optional Telegram userbot session |
 
-```text
-/linkgate -100123456789 request   Join-request workflow
-/linkgate @secondchannel timer    Expiring invite link
-/linkgate @secondchannel link     Public channel link
-/linkgate off                     Restore normal quality rows
-/refreshalbums                    Re-render existing albums
-```
+</details>
 
-Request mode falls back to a timer link when invite permissions are unavailable; owners bypass the gate. Reply to a sticker with `/endsticker` to celebrate completed seasons, or use `/endsticker clear` to disable it.
-
----
+<img src="assets/divider.png" width="100%" alt="">
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    A[Release monitor and user requests] --> B{Multi-source resolver}
-    B --> C[Health probes and exact-quality selection]
-    C --> D[N_m3u8DL-RE / aria2c / FFmpeg]
-    D --> E[Metadata and Aurora thumbnail studio]
-    E --> F[WZGram MTProto delivery]
-    F --> G[(MongoDB library index)]
-    F --> H[Master channel album]
-    H --> I[Notification thread]
-    J[Worker bot swarm] -. quality routing .-> H
-    K[VidStream sidecar] -. source resolution .-> B
+    U[User &amp; release monitor] --> S{Multi-source resolver}
+    S --> API[Direct APIs &amp; scrapers<br/>4KHDHub · AnimeDekho · DeadToons · +7]
+    API --> UNL[Unpack &amp; bypass layer<br/>greenmotors · HubCloud/TBOX · zipper · JuicyCodes · CF-Bypass]
+    UNL --> P[Health probes &amp; quality match]
+    P --> DL[N_m3u8DL-RE · aria2c · FFmpeg<br/>+ auto ZIP/MKV extraction]
+    DL --> TH[Metadata &amp; Aurora Thumbnail Studio]
+    TH --> TG[WZGram MTProto upload]
+    TG --> DB[(MongoDB index)]
+    TG --> CH[Master channel album]
+    W[Worker bot swarm] -. quality routing .-> CH
+    V[VidStream sidecar :4030] -. embed decrypt .-> UNL
 ```
 
-### Multi-source behavior
+### Repository Layout
 
-`4KHDHub` is the factory default for high-bitrate anime releases. `/source AnimeDekho` restores the official catalog API as the preferred provider. Available providers include AnimeDekho, AnimeDubHindi, ToonWorld4All, RareAnimes, DeadToons, TOONo, ToonAnime, AnimeDrive, ToonFlix and 4KHDHub.
+```text
+animedekho-bot/
+├── api/                  # AnimeDekho async client, DGT REST/HTML parser & models
+├── bot/
+│   ├── handlers/         # Commands, callbacks, /connect hub, /bypass, AI, schedule, workers
+│   ├── telegram/         # WZGram / Pyrogram compatibility layer
+│   ├── database.py       # Motor MongoDB persistence & indexes
+│   ├── downloader.py     # Unified downloader, ZIP extractor, FFprobe & job manager
+│   └── source_config.py  # Runtime default source registry & aliases
+├── config/               # Centralized Settings dataclasses
+├── extractors/           # 10 source extractors, domain resolver, HubCloud/TBOX, JuicyCodes, shorteners
+├── utils/                # HTTP client, CF-Bypass session, AniList/TMDB, matching & MTProto proxy
+├── vidstream-api/        # Node/TypeScript VidStream decryption sidecar (port 4030)
+├── assets/               # Banner, divider, footer, fonts & thumbnail showcases
+├── tests/                # Offline unit & regression suites
+├── Dockerfile            # Python 3.11 + FFmpeg + N_m3u8DL-RE + Playwright + Xvfb
+└── docker-compose.yml    # Bot + VidStream sidecar + optional MongoDB 7 profile
+```
 
-### Reliability and operations
-
-- Bounded download attempts and resolver rounds prevent infinite retry loops.
-- Host and source cooldowns isolate persistent failures without disabling every provider.
-- Alternate links are tried before paying for another extraction round.
-- Separate audio streams are preserved; FFmpeg handles remuxing and targeted recovery.
-- Proxy credentials are never included in the bot’s startup log message.
-
----
+<img src="assets/divider.png" width="100%" alt="">
 
 ## Troubleshooting
 
 | Symptom | What to check |
 |---|---|
-| `ModuleNotFoundError` | Activate the virtual environment and run `pip install -r requirements.txt` again |
-| `FFmpeg not found in PATH` | Install FFmpeg and verify `ffmpeg -version` in the runtime/container |
-| `ServerSelectionTimeoutError` | Check `MONGO_URI`, Atlas network access and container networking |
-| Telegram `FLOOD_WAIT` | Let the built-in backoff finish; avoid repeated bulk requests |
-| Missing audio | Use the Docker image or install current FFmpeg and N_m3u8DL-RE |
-| Proxy appears inactive | Recreate both services and verify that the target is not excluded by `NO_PROXY` |
-| Browser gate cannot clear | Ensure Playwright Chromium and Xvfb/display support are available |
+| `ModuleNotFoundError: wzgram` | Activate your virtualenv and run `pip install -r requirements.txt` |
+| `FFmpeg not found in PATH` | Install FFmpeg or use the Docker image (`ffmpeg -version`) |
+| `ServerSelectionTimeoutError` | Verify `MONGO_URI`, Atlas IP allowlist, or start with `--profile mongo` |
+| Telegram `FLOOD_WAIT` | Let built-in backoff finish; reduce concurrent bulk requests |
+| `403` / Cloudflare challenge on `link.animedrive.in` | Configure `CF_BYPASS_API_KEY` (and `CF_BYPASS_URL` if self-hosted) |
+| AnimeDekho `/watch` stays gated | Ensure `DGT_GATE_BROWSER` is not `off`, Chromium is installed, and `xvfb-run` is active |
+| 4KHDHub skips a release | Releases > 2000 MB exceed Telegram's bot upload cap; Pixeldrain hotlink captchas fail cleanly so fallback sources take over |
+| Proxy not taking effect | Set `MTPROTO_PROXY` (Telegram connection only) and recreate the container with `--force-recreate` |
 
----
+<img src="assets/divider.png" width="100%" alt="">
 
 ## Verification
 
-The automated suite runs without real Telegram or MongoDB credentials:
+Run the extractor, resolver, and bypass regression suite offline (with `pytest` and `anyio` installed):
 
 ```bash
-python -m pytest tests/ -q
-PYTHONPATH=. python tests/test_v3_offline.py
+python3 -m compileall -q api extractors utils config
+python3 -m pytest tests/test_sources_and_resolver_upgrade.py tests/test_deadtoons.py tests/test_bypass.py -k "not trio" -v
+```
+
+Run the full bot suite (requires `requirements.txt`, including `wzgram`):
+
+```bash
+python3 -m pytest tests/ -k "not trio" -q
+PYTHONPATH=. python3 tests/test_v3_offline.py
 ```
 
 VidStream sidecar checks:
@@ -368,17 +408,17 @@ npm install
 npm test
 ```
 
----
+<img src="assets/divider.png" width="100%" alt="">
 
 ## License
 
-Released under the **MIT License**. See [LICENSE](LICENSE).
+Released under the **MIT License**. See [`LICENSE`](LICENSE) for details.
 
 <div align="center">
   <br>
-  <b>Made for the anime community.</b>
+  <b>Built for the anime community.</b>
   <br>
-  If AnimeDekho powers your channel, consider starring the repository.
+  If AnimeDekho Bot helps power your channel, consider giving it a ⭐ on <a href="https://github.com/TgbotWorld/animedekho-bot">GitHub</a>!
   <br><br>
   <img src="assets/footer.png" width="100%" alt="">
 </div>

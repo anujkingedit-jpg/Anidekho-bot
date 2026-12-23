@@ -153,7 +153,7 @@ class ToonWorld4AllExtractor:
 
                         r_arch = s.get(href, headers={"Referer": post_url}, timeout=12)
                         if r_arch.status_code == 200:
-                            m_arch_props = re.search(r"window\.__PROPS__\s*=\s*(\{.*?\});", r_arch.text)
+                            m_arch_props = re.search(r"window\.__PROPS__\s*=\s*(\{.*?\});", r_arch.text, re.S)
                             redirect_candidates: list[str] = []
                             if m_arch_props:
                                 props_outer = json.loads(m_arch_props.group(1))
@@ -174,11 +174,21 @@ class ToonWorld4AllExtractor:
                                             key=lambda f: _host_rank.get(str(f.get("host", "")).lower(), 9),
                                         )
                                         if files:
-                                            scored_encodes.append((0 if q_exact else 1, res_str, enc_size, files))
-                                    scored_encodes.sort(key=lambda x: x[0])
+                                            best_hr = _host_rank.get(str(files[0].get("host", "")).lower(), 9)
+                                            scored_encodes.append((0 if q_exact else 1, best_hr, res_str, enc_size, files))
+                                    scored_encodes.sort(key=lambda x: (x[0], x[1]))
                                     if scored_encodes:
-                                        _, detected_q, size_mb, best_files = scored_encodes[0]
-                                        redirect_candidates = [urljoin(r_arch.url, f["link"]) for f in best_files]
+                                        _, _, detected_q, size_mb, _ = scored_encodes[0]
+                                        # Gather top preferred links across up to 3 matching encodes
+                                        # so a dead/shrinkme-redirected first encode falls over cleanly.
+                                        want_exact = scored_encodes[0][0] == 0
+                                        for q_flag, _, _, _, enc_files in scored_encodes[:3]:
+                                            if want_exact and q_flag != 0:
+                                                continue
+                                            for f in enc_files[:2]:
+                                                full_l = urljoin(r_arch.url, f["link"])
+                                                if full_l not in redirect_candidates:
+                                                    redirect_candidates.append(full_l)
 
                             if not redirect_candidates:
                                 soup_arch = BeautifulSoup(r_arch.text, "html.parser")
@@ -189,20 +199,23 @@ class ToonWorld4AllExtractor:
                                 ]
 
                             extracted_urls: list[str] = []
-                            for redir_full in redirect_candidates[:4]:
+                            for redir_full in redirect_candidates[:6]:
                                 try:
                                     r_red = s.get(redir_full, headers={"Referer": r_arch.url}, timeout=10)
-                                    m_props = re.search(r"window\.__PROPS__\s*=\s*(\{.*?\});", r_red.text)
+                                    m_props = re.search(r"window\.__PROPS__\s*=\s*(\{.*?\});", r_red.text, re.S)
                                     if m_props:
                                         props = json.loads(m_props.group(1))
                                         link_info = props.get("link") or {}
                                         dom = link_info.get("domain", "")
                                         hid = link_info.get("hidden", "")
+                                        cand = ""
                                         if dom and hid:
                                             root_dl = dom.rstrip("/") + "/" + hid
-                                            extracted_urls.append(root_dl.replace("/video/", "/drive/"))
+                                            cand = root_dl.replace("/video/", "/drive/")
                                         elif props.get("destination"):
-                                            extracted_urls.append(props["destination"])
+                                            cand = props["destination"]
+                                        if cand and cand not in extracted_urls:
+                                            extracted_urls.append(cand)
                                 except Exception as re_err:
                                     log.debug("ToonWorld4All redirect step failed: %s", re_err)
 
