@@ -1031,6 +1031,25 @@ async def _resolve_4khdhub_bypass(
             tgt = med if any(x in low for x in ("hubcloud", "gamerxyt", "hubdrive", "pixeldrain")) else fourkhdhub._unlock_mediator(med)
             if not tgt:
                 return None
+            if "hubdrive" in tgt.lower():
+                unpacked = None
+                try:
+                    r_hd = animedrive._get_scraper().get(tgt, timeout=15)
+                    if r_hd.status_code == 200:
+                        sp_hd = BeautifulSoup(r_hd.text, "html.parser")
+                        for a_hd in sp_hd.find_all("a", href=True):
+                            h_hd = a_hd["href"].strip()
+                            if any(x in h_hd.lower() for x in (
+                                "hubcloud", "gamerxyt", "cloudflarestorage",
+                                "storage.googleapis", "googleusercontent", "r2.dev",
+                            )):
+                                unpacked = h_hd
+                                break
+                except Exception:
+                    pass
+                if not unpacked:
+                    return None
+                tgt = unpacked
             if "hubcloud" in tgt.lower() or "gamerxyt" in tgt.lower():
                 return animedrive._resolve_hubcloud(animedrive._get_scraper(), tgt)
             if "pixeldrain" in tgt.lower() and "/u/" in tgt:

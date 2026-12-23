@@ -277,9 +277,9 @@ class FourKHDHubExtractor:
                 if q == "4K":
                     qok = 2
                     codec_pref = codec
-                elif q in ("1080p", "1080") and codec in (3, 2):
+                elif q in ("1080p", "1080"):
                     qok = 1
-                    codec_pref = 2 if codec == 3 else 1
+                    codec_pref = 2 if codec == 3 else (1 if codec == 2 else 0)
                 else:
                     continue
             else:
@@ -290,15 +290,21 @@ class FourKHDHubExtractor:
                 else:
                     qok = 0
 
-            link = None
+            item_links: list[str] = []
             for a in item.find_all("a", href=True):
-                if "hubcloud" in a.get_text(" ", strip=True).lower() or "hubcloud" in a["href"].lower():
-                    link = a["href"]
-                    break
-            if link is None:
+                href = a["href"].strip()
+                if not href or href in item_links:
+                    continue
+                txt_low = a.get_text(" ", strip=True).lower()
+                if "hubcloud" in txt_low or "hubcloud" in href.lower():
+                    item_links.insert(0, href)
+                elif "hubdrive" in txt_low or "hubdrive" in href.lower():
+                    item_links.append(href)
+            if not item_links:
                 a = item.find("a", href=True)
-                link = a["href"] if a else None
-            if not link:
+                if a and a["href"].strip():
+                    item_links.append(a["href"].strip())
+            if not item_links:
                 continue
 
             if is_4k:
@@ -311,7 +317,9 @@ class FourKHDHubExtractor:
                              + qok * 1_000
                              + _size_band_tier(size) * 100
                              + _codec_tier(blob) * 10)
-            candidates.append((composite, 0 if explicit else 1, q, size, link))
+            for idx_link, link in enumerate(item_links):
+                # Prefer HubCloud over HubDrive within the same release block
+                candidates.append((composite - idx_link, 0 if explicit else 1, q, size, link))
 
         if not candidates:
             return []
@@ -326,11 +334,17 @@ class FourKHDHubExtractor:
         pool = deliverable
         pool.sort(key=lambda c: c[0], reverse=True)
         out: list[tuple[str, str, float | None]] = []
-        for c in pool[:max(1, limit)]:
+        seen_links: set[str] = set()
+        for c in pool:
+            if c[4] in seen_links:
+                continue
+            seen_links.add(c[4])
             detected = c[2]
             if is_4k and detected and not is_native_4k(detected):
                 detected = "4K"
             out.append((c[4], detected, c[3]))
+            if len(out) >= max(1, limit):
+                break
         return out
 
     def _pick_mediator(self, soup_page, season: int, episode: int,
@@ -345,6 +359,7 @@ class FourKHDHubExtractor:
     def _sync_resolve(self, anime_title: str, season: int, episode: int,
                       quality_pref: str) -> dict | None:
         from extractors import domains
+        from extractors.shortener import is_valid_media_destination
         domains.live_base(self, "4khdhub")
         s = _get_scraper()
 
@@ -370,27 +385,36 @@ class FourKHDHubExtractor:
                 r for r in movie_cands
                 if q_toks and normalize_tokens(r.get("title", "")) == q_toks
             ]
-        page_url = ranked[0].get("url") if ranked else None
-        poster = ranked[0].get("poster") if ranked else None
-        if not page_url:
+        if not ranked:
             log.info("4KHDHub: no confident S%d match for '%s'", season, anime_title)
             return None
 
-        try:
-            r = s.get(page_url, timeout=25)
-            if r.status_code != 200:
-                return None
-            soup = BeautifulSoup(r.text, "html.parser")
-        except Exception as e:
-            log.warning("4KHDHub: series page fetch failed: %s", e)
-            return None
+        picks: list[tuple[str, str, float | None]] = []
+        poster = None
+        for cand_page in ranked[:2]:
+            page_url = cand_page.get("url")
+            if not page_url:
+                continue
+            poster = cand_page.get("poster") or poster
+            try:
+                r = s.get(page_url, timeout=25)
+                if r.status_code != 200:
+                    continue
+                soup = BeautifulSoup(r.text, "html.parser")
+            except Exception as e:
+                log.warning("4KHDHub: series page fetch failed: %s", e)
+                continue
 
-        picks = self._pick_mediators(soup, season, episode, quality_pref, limit=3)
-        if not picks:
+            picks = self._pick_mediators(soup, season, episode, quality_pref, limit=4)
+            if picks:
+                break
             log.info("4KHDHub: no link for S%dE%d on %s", season, episode, page_url)
+
+        if not picks:
             return None
 
         resolved_streams: list[tuple[str, str, float | None]] = []
+        seen_dest: set[str] = set()
         for mediator, quality, size in picks:
             low_med = mediator.lower()
             if any(x in low_med for x in ("hubcloud", "gamerxyt", "hubdrive", "pixeldrain")):
@@ -403,20 +427,29 @@ class FourKHDHubExtractor:
 
             # If mediator returned a HubDrive page, unpack its HubCloud / direct mirror first
             if "hubdrive" in final_url.lower():
+                unpacked_hd = None
                 try:
                     r_hd = s.get(final_url, timeout=15)
                     if r_hd.status_code == 200:
                         soup_hd = BeautifulSoup(r_hd.text, "html.parser")
                         for a_hd in soup_hd.find_all("a", href=True):
-                            h_hd = a_hd["href"]
+                            h_hd = a_hd["href"].strip()
                             if any(x in h_hd.lower() for x in (
                                 "hubcloud", "gamerxyt", "cloudflarestorage",
                                 "storage.googleapis", "googleusercontent", "r2.dev",
                             )):
-                                final_url = h_hd
+                                unpacked_hd = h_hd
                                 break
                 except Exception as e:
                     log.debug("4KHDHub: hubdrive unpack note: %s", e)
+                if not unpacked_hd:
+                    log.info("4KHDHub: HubDrive page had no usable mirror (%s)", final_url[:70])
+                    continue
+                final_url = unpacked_hd
+
+            if final_url in seen_dest:
+                continue
+            seen_dest.add(final_url)
 
             stream = None
             if any(x in final_url.lower() for x in ("hubcloud", "gamerxyt")):
@@ -427,10 +460,10 @@ class FourKHDHubExtractor:
                     log.warning("4KHDHub: hubcloud resolve failed: %s", e)
             elif "pixeldrain" in final_url.lower() and "/u/" in final_url:
                 stream = final_url.replace("/u/", "/api/file/")
-            else:
+            elif is_valid_media_destination(final_url):
                 stream = final_url
 
-            if stream:
+            if stream and is_valid_media_destination(stream):
                 resolved_streams.append((stream, quality, size))
                 # Stop once we have primary + 1 spare mirror to stay fast
                 if len(resolved_streams) >= 2:

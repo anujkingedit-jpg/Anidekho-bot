@@ -554,10 +554,15 @@ class AnimeDriveExtractor:
                 lu = u.lower()
                 return any(b in lu for b in _BAD_HUBCLOUD_PARTS)
 
+            tbox_candidates: list[str] = []
             candidates: list[str] = []
             for jc in js_candidates:
-                if jc.startswith("http") and not _is_bad_link(jc) and jc not in candidates:
-                    candidates.append(jc)
+                if jc.startswith("http") and not _is_bad_link(jc):
+                    if "/drive/zd/" in jc.lower():
+                        if jc not in tbox_candidates:
+                            tbox_candidates.append(jc)
+                    elif jc not in candidates:
+                        candidates.append(jc)
 
             for a in soup2.find_all("a", href=True):
                 el_id = a.get("id") or ""
@@ -566,7 +571,10 @@ class AnimeDriveExtractor:
                 h = a["href"].strip()
                 if not h.startswith("http") or _is_bad_link(h):
                     continue
-                if "pixeldrain.dev/u/" in h or "pixeldrain.com/u/" in h:
+                if "/drive/zd/" in h.lower():
+                    if h not in tbox_candidates:
+                        tbox_candidates.append(h)
+                elif "pixeldrain.dev/u/" in h or "pixeldrain.com/u/" in h:
                     cand = h.replace("/u/", "/api/file/")
                     if cand not in candidates:
                         candidates.append(cand)
@@ -577,7 +585,7 @@ class AnimeDriveExtractor:
                     if h not in candidates:
                         candidates.append(h)
 
-            # Test candidates to find verified live working download
+            # Test direct candidates to find verified live working download
             for cand in candidates:
                 definitive_dead = False
                 try:
@@ -643,10 +651,79 @@ class AnimeDriveExtractor:
                 if not step_dead and not _is_bad_link(curr) and is_playable_media_url(curr):
                     return curr
 
+            # Fallback: HubCloud TBOX server (/drive/zd/<token>) -> direct worker ZIP/MKV
+            for tbox_url in tbox_candidates:
+                tbox_stream = self._resolve_tbox(s, tbox_url, referer=gen_url)
+                if tbox_stream:
+                    return tbox_stream
+
             return None
         except Exception as e:
             log.warning("AnimeDrive: resolve_hubcloud failed: %s", e)
             return None
+
+    def _resolve_tbox(self, s: requests.Session, tbox_url: str, *, referer: str = "") -> str | None:
+        """Resolve HubCloud ``/drive/zd/<token>`` (TBOX Server) to a verified worker URL."""
+        try:
+            headers = {"Referer": referer} if referer else {}
+            r = s.get(tbox_url, headers=headers, timeout=15)
+            if r.status_code != 200 or not r.text:
+                return None
+
+            m_tok = re.search(r'\bvar\s+T\s*=\s*["\']([^"\']+)["\']', r.text)
+            m_state = re.search(r'\bS\s*=\s*(\{.*?\});', r.text, re.S)
+            if not m_state:
+                return None
+
+            state_data = json.loads(m_state.group(1))
+            token = m_tok.group(1) if m_tok else ""
+
+            # If still preparing on the server, poll briefly (bounded so resolution stays snappy)
+            if isinstance(state_data, dict) and state_data.get("state") == "working" and token:
+                import time as _time
+                api_url = urljoin(getattr(r, "url", None) or tbox_url, f"/drive/zd/api.php?t={urllib.parse.quote(token)}")
+                for _ in range(2):
+                    _time.sleep(2.5)
+                    try:
+                        rp = s.get(api_url, headers={"Referer": tbox_url}, timeout=10)
+                        if rp.status_code == 200:
+                            nxt = rp.json()
+                            if isinstance(nxt, dict) and nxt.get("state"):
+                                state_data = nxt
+                                if state_data.get("state") != "working":
+                                    break
+                    except Exception:
+                        break
+
+            if not isinstance(state_data, dict) or state_data.get("state") != "ready":
+                log.debug("AnimeDrive: TBOX state not ready (%s) for %s", state_data.get("state") if isinstance(state_data, dict) else "?", tbox_url[:70])
+                return None
+
+            links = state_data.get("links") or []
+            if isinstance(links, list) and len(links) > 1:
+                log.info("AnimeDrive: Skipping multi-part TBOX archive (%d parts) for %s", len(links), tbox_url[:70])
+                return None
+
+            direct_url = (links[0] if isinstance(links, list) and links else state_data.get("link") or "").strip()
+            if not direct_url or not direct_url.startswith("http"):
+                return None
+
+            # Verify worker URL serves real media/archive bytes (not HTML/403 error)
+            try:
+                rg = s.get(direct_url, headers={"Range": "bytes=0-127"}, stream=True, allow_redirects=True, timeout=10)
+                try:
+                    ctype = (rg.headers.get("Content-Type") or "").lower()
+                    if rg.status_code in (200, 206) and not any(bad in ctype for bad in ("text/html", "application/json")):
+                        log.info("AnimeDrive: Verified working TBOX stream [%s]: %s", ctype, direct_url[:80])
+                        return str(getattr(rg, "url", None) or direct_url)
+                    log.debug("AnimeDrive: TBOX worker rejected (HTTP %d, ctype=%s)", rg.status_code, ctype)
+                finally:
+                    rg.close()
+            except Exception as ve:
+                log.debug("AnimeDrive: TBOX worker verify error for %s: %s", direct_url[:70], ve)
+        except Exception as e:
+            log.debug("AnimeDrive: TBOX resolve error for %s: %s", tbox_url[:70], e)
+        return None
 
     async def _ai_resolve_fallback(
         self,

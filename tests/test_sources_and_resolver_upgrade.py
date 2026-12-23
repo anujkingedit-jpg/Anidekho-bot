@@ -673,3 +673,103 @@ def test_toonflix_drive_url_entity_normalization():
     assert any("expires=1999999999&token=deadbeef" in u for u in seen_urls)
     assert not any("%23038" in u or "&#038;" in u for u in seen_urls)
 
+
+def test_hubcloud_resolves_tbox_server_and_skips_multipart():
+    from extractors.animedrive import animedrive
+
+    hub_page = '<a href="https://gamerxyt.com/hubcloud.php?host=hubcloud&id=tb1">Gen</a>'
+    gen_page = """
+    <html><body>
+      <a id="pxl-1" href="https://pixeldrain.dev/u/negn6f">Download [PixelServer : 2]</a>
+      <a href="https://hubcloud.mov/drive/zd/TOK_READY">Download [TBOX Server]</a>
+      <script>
+        var pxl = "https://pixeldrain.dev/u/RATELIM1";
+        document.getElementById("pxl-1").href = pxl;
+      </script>
+    </body></html>
+    """
+    tbox_ready_html = """
+    <script>
+      var T = "TOK_READY", S = {"name":"Ep1.mkv","state":"ready","link":"https:\\/\\/ddl2.example.workers.dev\\/Ep1.mkv.zip","links":["https:\\/\\/ddl2.example.workers.dev\\/Ep1.mkv.zip"]};
+    </script>
+    """
+    tbox_multi_html = """
+    <script>
+      var T = "TOK_MULTI", S = {"name":"Pack.zip","state":"ready","links":["https:\\/\\/ddl2.example.workers.dev\\/p1.zip","https:\\/\\/ddl2.example.workers.dev\\/p2.zip"]};
+    </script>
+    """
+
+    def make_sess(tbox_html: str):
+        def fake_get(url, **kwargs):
+            if url.endswith("/drive/tb1"):
+                return SimpleNamespace(status_code=200, url=url, text=hub_page)
+            if "hubcloud.php" in url:
+                return SimpleNamespace(status_code=200, url=url, text=gen_page)
+            if "pixeldrain.dev/api/file/RATELIM1" in url:
+                r = MagicMock(status_code=403, url=url, headers={"Content-Type": "application/json"})
+                return r
+            if "/drive/zd/TOK_READY" in url:
+                return SimpleNamespace(status_code=200, url=url, text=tbox_html)
+            if "ddl2.example.workers.dev/Ep1.mkv.zip" in url:
+                r = MagicMock(status_code=206, url=url, headers={"Content-Type": "application/x-zip"})
+                return r
+            return SimpleNamespace(status_code=404, url=url, text="", headers={"Content-Type": "text/html"})
+
+        sess = MagicMock()
+        sess.get = MagicMock(side_effect=fake_get)
+        sess.head = MagicMock(return_value=SimpleNamespace(status_code=403, headers={"Content-Type": "application/json"}))
+        return sess
+
+    out = animedrive._resolve_hubcloud(make_sess(tbox_ready_html), "https://hubcloud.mov/drive/tb1")
+    assert out == "https://ddl2.example.workers.dev/Ep1.mkv.zip"
+
+    # Multi-part split ZIP must be skipped
+    assert animedrive._resolve_hubcloud(make_sess(tbox_multi_html), "https://hubcloud.mov/drive/tb1") is None
+
+
+def test_fourkhdhub_av1_fallback_backup_mirror_and_no_hubdrive_html_leak():
+    from bs4 import BeautifulSoup
+    from extractors.fourkhdhub import fourkhdhub
+
+    # 1. AV1 1080p <= 2GB is accepted as lowest-priority 4K fallback when H264/H265 are oversized
+    ev3_html = """
+    <div class="download-item">
+      <div class="download-header">Evangelion 3.0 (1080p WEB-DL H264) 5.44 GB</div>
+      <div class="file-title">EVANGELION.3.0.1080p.H.264.mkv</div>
+      <a href="https://greenmotors.club/?id=too_big">Download HubCloud</a>
+    </div>
+    <div class="download-item">
+      <div class="download-header">Evangelion 3.0 (1080p WEB-DL AV1) 1.22 GB</div>
+      <div class="file-title">EVANGELION.3.0.1080p.AV1.mkv</div>
+      <a href="https://greenmotors.club/?id=av1_hc">Download HubCloud</a>
+      <a href="https://greenmotors.club/?id=av1_hd">Download HubDrive</a>
+    </div>
+    """
+    picks = fourkhdhub._pick_mediators(BeautifulSoup(ev3_html, "html.parser"), 1, 1, "4K", limit=3)
+    assert [p[0] for p in picks] == [
+        "https://greenmotors.club/?id=av1_hc",
+        "https://greenmotors.club/?id=av1_hd",
+    ]
+    assert picks[0][1] == "4K"
+
+    # 2. Un-unpacked hubdrive.blog HTML page must NEVER be returned as a stream URL
+    ep_html = """
+    <div class="episode-download-item">
+      <div class="episode-file-title">Show.S01E01.1080p.H.264.mkv</div>
+      <div class="episode-file-info">Episode-01 1.2 GB</div>
+      <a href="https://hubdrive.blog/file/999999">Download HubDrive</a>
+    </div>
+    """
+    fake_scraper = MagicMock()
+    fake_scraper.get = MagicMock(side_effect=[
+        SimpleNamespace(status_code=200, text=ep_html),
+        SimpleNamespace(status_code=200, text="<html><body><a href='/sign'>Login</a></body></html>"),
+    ])
+    with (
+        patch("extractors.fourkhdhub._get_scraper", return_value=fake_scraper),
+        patch.object(fourkhdhub, "_sync_search", return_value=[{"title": "Show", "url": "https://4khdhub.lol/show-1/"}]),
+        patch("extractors.domains.live_base", return_value="https://4khdhub.lol"),
+    ):
+        assert fourkhdhub._sync_resolve("Show", 1, 1, "1080p") is None
+
+
