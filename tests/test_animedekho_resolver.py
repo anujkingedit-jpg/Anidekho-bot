@@ -78,9 +78,12 @@ async def test_fetch_watch_data_unlocks_gate():
         assert watch_data.get("gated") is False
         assert len(watch_data.get("sources", [])) == 1
 
-        # Check that gate was fetched and verify link was visited
-        mock_get.assert_any_call("https://animedekho.tv/?dgt_gate=1&next=xyz")
-        mock_get.assert_any_call("https://animedekho.tv/?dgt_verify=1&token=abc123")
+        # Check that gate was fetched and verify link was visited (with referer headers)
+        fetched_urls = [call.args[0] for call in mock_get.call_args_list]
+        assert "https://animedekho.tv/?dgt_gate=1&next=xyz" in fetched_urls
+        assert "https://animedekho.tv/?dgt_verify=1&token=abc123" in fetched_urls
+        for call in mock_get.call_args_list:
+            assert "headers" in call.kwargs
 
 
 @pytest.mark.anyio
