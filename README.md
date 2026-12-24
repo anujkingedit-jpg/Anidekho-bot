@@ -410,6 +410,104 @@ npm test
 
 <img src="assets/divider.png" width="100%" alt="">
 
+## Standalone AnimeDekho website API client
+
+`api/animedekho_client.py` is a standalone, end-to-end HTTP client for the
+live `animedekho.tv` site (reverse-engineered with `reverse-api-engineer`).
+It covers search, series metadata and seasons, episode listings, the
+DGT watch API (including automatic ad-gate unlock), embed servers, and direct
+VidStream/ravok HLS stream resolution.
+
+```python
+from api.animedekho_client import AnimeDekhoClient
+
+client = AnimeDekhoClient()
+
+results = client.search_titles("naruto")
+series = client.find_first_series("naruto")
+series_info = client.get_series(series["url"])
+episodes = client.get_episodes(series_info["series_id"], season=1)
+
+episode = client.get_episode(episodes[0]["url"])
+watch = client.get_watch_sources(
+    episode["series_id"], episode["episode_id"], referer=episode["url"]
+)
+servers = client.visible_servers(watch)
+stream = client.resolve_stream(servers[0]["embed"])
+print(stream["stream_url"])
+```
+
+Run the full live demo (search → series → seasons → episode → servers → HLS):
+
+```bash
+python3 api/animedekho_client.py
+```
+
+The client works without captured cookies: it fetches a fresh WordPress REST
+nonce from `/browse/` and unlocks the signed `dgt_verify` gate automatically.
+Optional `ANIMEDEKHO_BASE_URL`, `ANIMEDEKHO_USER_AGENT`, `ANIMEDEKHO_COOKIE`,
+and `ANIMEDEKHO_WP_NONCE` settings are read from the project `.env`
+(see `.env.example`). Captured HAR and the raw RAE output are kept under
+`~/.reverse-api/runs/ae46d32f42af/` and `scripts/` respectively.
+
+---
+
+## Standalone website API clients for every source
+
+Each source has a self-contained client under `api/<source>_client.py`
+(`requests` + `BeautifulSoup`, no Telegram runtime). All read optional
+`<SOURCE>_BASE_URL` overrides from the project `.env` and share helpers in
+`api/_web_common.py` (title/season ranking, WordPress listing parser,
+quality/size detection, HubCloud/Pixeldrain resolvers, optional CF-Bypass).
+
+| Source | Module | Live-verified flow | Notes |
+| --- | --- | --- | --- |
+| 4KHDHub (anime only) | `api/fourkhdhub_client.py` | HTML search filtered to anime → series page file list → mediator decode → HubCloud → Pixeldrain API metadata | Pixeldrain may hotlink-captcha from some IPs (`playable: false`, metadata still returned) |
+| AnimeDekho | `api/animedekho_client.py` | WordPress REST nonce → DGT ad-gate auto-unlock → VidStream/ravok HLS | Full search/catalog/stream resolution |
+| AnimeDubHindi | `api/animedubhindi_client.py` | WP REST search → pro-episode directory → HubCloud → Pixeldrain 206 | Exposes older seasons via WP REST |
+| RareAnimes | `api/rareanimes_client.py` | WP search → season post episodes → zipper `#goBtn` two-step gate → HubCloud → Pixeldrain 206 | Works through `animetoonhindi.com` zipper pages |
+| DeadToons | `api/deadtoons_client.py` | HTML search → post slug → public episode API → own-shortener gate (wait) → callback → HubCloud → Pixeldrain 206 | 720p requests prefer `720p x265 10bit` |
+| ToonWorld4All | `api/toonworld4all_client.py` | WP search → archive `window.__PROPS__` encodes → redirect props | Final mirrors currently gated by ShrinkMe/Turnstile; returns `gated: true`, `gate_url`, parsed mirror metadata |
+| TOONo | `api/toono_client.py` | WP search → series episode list → `?trembed=1` embed → inner player iframe | Returns player embed URL + `alternates` (player internally encrypts its stream) |
+| AnimeDrive | `api/animedrive_client.py` | WP search → post `link.animedrive.in` → `.adc-ep` cards → reversed-base64 `/dl/` decode → HubCloud | `link.animedrive.in` Cloudflare-gated here; returns `gated: true` unless `CF_BYPASS_URL`/`CF_BYPASS_API_KEY` is configured |
+| ToonFlix | `api/toonflix_client.py` | WP search → season post drive base64 `ep=N` → quality cards → `go.php` token/start redirect | RynGuard/Turnstile gate here; returns `gated: true` unless external CF-Bypass is configured |
+| ToonAnime | `api/toonanime_client.py` | Mirror probe + generic parser if revived | All known mirrors currently parked/expired/challenged; `check_availability()` reports per-mirror status |
+
+Example:
+
+```python
+from api import (
+    FourKHDHubClient, RareAnimesClient, AnimeDubHindiClient,
+    DeadToonsClient, ToonWorld4AllClient, ToonoClient,
+    AnimeDriveClient, ToonFlixClient, ToonAnimeClient,
+)
+
+deadtoons = DeadToonsClient()
+result = deadtoons.resolve_episode("Naruto Shippuden", season=1, episode=1, quality_pref="720p")
+print(result["url"], result["quality"], result["server"])
+
+toono = ToonoClient()
+print(toono.resolve_episode("Naruto Shippuden", 1, 1)["url"])
+
+print(ToonAnimeClient().check_availability())  # per-mirror live/dead report
+```
+
+Each module also runs a live demo (`python3 api/<source>_client.py`) that
+prints search results, parsed metadata, and resolution output.
+
+Optional external CF-Bypass service (disabled by default via empty values):
+
+```dotenv
+CF_BYPASS_URL=
+CF_BYPASS_API_KEY=
+```
+
+When configured, gated clients call `/solve/clearance/pass` and retry once.
+When left empty, no local captcha service is started and gated sources report
+`gated: true` with the gate URL instead of failing silently.
+
+---
+
 ## License
 
 Released under the **MIT License**. See [`LICENSE`](LICENSE) for details.

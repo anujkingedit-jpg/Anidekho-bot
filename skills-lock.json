@@ -1,0 +1,13 @@
+{
+  "skills": {
+    "reverse-api-engineer": {
+      "commit": "2fdabfae9fa7bd3ac85d8f502f8a91ac22ffc639",
+      "computedHash": "7de5f364b9f38db4a07890f729248ca7489990d1198bd8a042d32d74a6711b67",
+      "installMode": "copy",
+      "skillPath": "skills/reverse-api-engineer/SKILL.md",
+      "source": "kalil0321/reverse-api-engineer",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
